@@ -8,7 +8,7 @@
     "web": {
       "root": "apps/web",
       "framework": "vite",
-      "installCommand": "npm install --include=optional && node -e \"const v=require(require.resolve('rolldown/package.json')).version;require('child_process').execSync('npm install --no-save @rolldown/binding-linux-x64-gnu@'+v,{stdio:'inherit'})\""
+      "installCommand": "npm install --include=optional && node -e \"const p=require('path'),r=require(require.resolve('rolldown/package.json')).version,l=require(p.resolve(require.resolve('lightningcss'),'../../package.json')).version;require('child_process').execSync('npm install --no-save @rolldown/binding-linux-x64-gnu@'+r+' lightningcss-linux-x64-gnu@'+l,{stdio:'inherit'})\""
     }
   },
   "rewrites": [
