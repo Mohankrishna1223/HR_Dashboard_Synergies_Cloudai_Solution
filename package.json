@@ -1,17 +1,12 @@
-
 {
   "name": "synergy-hr-mail",
   "private": true,
   "engines": {
     "node": "22.x"
   },
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ],
   "scripts": {
-    "dev:web": "npm --workspace=apps/web run dev",
-    "dev:api": "npm --workspace=apps/api run dev",
-    "typecheck": "npm --workspaces run typecheck"
+    "dev:web": "npm --prefix apps/web run dev",
+    "dev:api": "npm --prefix apps/api run dev",
+    "typecheck": "npm --prefix apps/api run build && npm --prefix apps/web run build"
   }
 }
