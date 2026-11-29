@@ -11,6 +11,7 @@
   "scripts": {
     "dev:web": "npm --workspace=apps/web run dev",
     "dev:api": "npm --workspace=apps/api run dev",
-    "typecheck": "npm --workspaces run typecheck"
+    "typecheck": "npm --workspaces run typecheck",
+    "vercel:install": "npm install --include=optional && node -e \"if(process.platform==='linux'){const p=require('path'),o={paths:[process.cwd(),p.join(process.cwd(),'apps/web')]},r=require(require.resolve('rolldown/package.json',o)).version,l=require(p.resolve(require.resolve('lightningcss',o),'../../package.json')).version;require('child_process').execSync('npm install --no-save @rolldown/binding-linux-x64-gnu@'+r+' lightningcss-linux-x64-gnu@'+l,{stdio:'inherit'})}\""
   }
 }
