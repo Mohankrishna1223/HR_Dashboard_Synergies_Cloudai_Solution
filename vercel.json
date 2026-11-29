@@ -1,28 +1,22 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "services": {
-    "api": {
-      "root": "apps/api",
-      "framework": "express"
-    },
-    "web": {
-      "root": "apps/web",
-      "framework": "vite",
-      "installCommand": "npm install --include=optional && node -e \"const p=require('path'),r=require(require.resolve('rolldown/package.json')).version,l=require(p.resolve(require.resolve('lightningcss'),'../../package.json')).version;require('child_process').execSync('npm install --no-save @rolldown/binding-linux-x64-gnu@'+r+' lightningcss-linux-x64-gnu@'+l,{stdio:'inherit'})\""
+  "installCommand": "npm install --include=optional && node -e \"const p=require('path'),opts={paths:[process.cwd(),p.join(process.cwd(),'apps/web')]},r=require(require.resolve('rolldown/package.json',opts)).version,l=require(p.resolve(require.resolve('lightningcss',opts),'../../package.json')).version;require('child_process').execSync('npm install --no-save @rolldown/binding-linux-x64-gnu@'+r+' lightningcss-linux-x64-gnu@'+l,{stdio:'inherit'})\"",
+  "buildCommand": "npm --workspace=apps/api run build && npm --workspace=apps/web run build",
+  "outputDirectory": "apps/web/dist",
+  "functions": {
+    "api/index.ts": {
+      "maxDuration": 60,
+      "includeFiles": "{apps/api/assets/**,node_modules/@sparticuz/chromium/bin/**}"
     }
   },
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": {
-        "service": "api"
-      }
+      "destination": "/api/index"
     },
     {
-      "source": "/(.*)",
-      "destination": {
-        "service": "web"
-      }
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
     }
   ]
 }
