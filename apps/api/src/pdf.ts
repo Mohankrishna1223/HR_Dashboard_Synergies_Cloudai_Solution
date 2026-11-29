@@ -26,9 +26,14 @@ async function resolveBrowserLaunchOptions(): Promise<{ executablePath: string; 
   if (process.platform === 'linux') {
     const chromium = (await import('@sparticuz/chromium')).default;
     chromium.setGraphicsMode = false;
-    const localBin = path.join(process.cwd(), 'node_modules/@sparticuz/chromium/bin');
-    const executablePath = fs.existsSync(localBin)
-      ? await chromium.executablePath(localBin)
+    const binCandidates = [
+      path.join(process.cwd(), 'node_modules/@sparticuz/chromium/bin'),
+      path.join(process.cwd(), '../../node_modules/@sparticuz/chromium/bin'),
+      path.resolve(__dirname, '../../../node_modules/@sparticuz/chromium/bin'),
+    ];
+    const existingBin = binCandidates.find((p) => fs.existsSync(p));
+    const executablePath = existingBin
+      ? await chromium.executablePath(existingBin)
       : await chromium.executablePath();
     return {
       executablePath,

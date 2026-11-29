@@ -128,26 +128,33 @@ export const DEFAULT_EMAIL_TEMPLATE_HTML = `<!doctype html>
 </td></tr></table>
 </body></html>`;
 
-export function resolveApiAssetPath(filename: string): string {
-  const candidates = [
-    path.resolve(__dirname, '../assets', filename),
-    path.resolve(process.cwd(), 'apps/api/assets', filename),
-    path.resolve(process.cwd(), 'assets', filename),
-  ];
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) {
-      return candidate;
-    }
-  }
-  return candidates[0];
+const STATIC_LOGO_CANDIDATES = [
+  path.resolve(__dirname, '../assets/synergy-company-logo.png'),
+  path.resolve(process.cwd(), 'apps/api/assets/synergy-company-logo.png'),
+  path.resolve(process.cwd(), 'assets/synergy-company-logo.png'),
+];
+const STATIC_SIGNATURE_CANDIDATES = [
+  path.resolve(__dirname, '../assets/authorized-signature.png'),
+  path.resolve(process.cwd(), 'apps/api/assets/authorized-signature.png'),
+  path.resolve(process.cwd(), 'assets/authorized-signature.png'),
+];
+
+function firstExistingPath(candidates: string[]): string {
+  return candidates.find((candidate) => fs.existsSync(candidate)) || candidates[0];
 }
 
-const LOGO_FILE_PATH = resolveApiAssetPath('synergy-company-logo.png');
+export function resolveApiAssetPath(filename: 'synergy-company-logo.png' | 'authorized-signature.png'): string {
+  return firstExistingPath(
+    filename === 'synergy-company-logo.png' ? STATIC_LOGO_CANDIDATES : STATIC_SIGNATURE_CANDIDATES
+  );
+}
+
+const LOGO_FILE_PATH = firstExistingPath(STATIC_LOGO_CANDIDATES);
 const COMPANY_LOGO_DATA_URI = fs.existsSync(LOGO_FILE_PATH)
   ? `data:image/png;base64,${fs.readFileSync(LOGO_FILE_PATH).toString('base64')}`
   : '';
 
-const SIGNATURE_FILE_PATH = resolveApiAssetPath('authorized-signature.png');
+const SIGNATURE_FILE_PATH = firstExistingPath(STATIC_SIGNATURE_CANDIDATES);
 const AUTHORIZED_SIGNATURE_DATA_URI = fs.existsSync(SIGNATURE_FILE_PATH)
   ? `data:image/png;base64,${fs.readFileSync(SIGNATURE_FILE_PATH).toString('base64')}`
   : '';
