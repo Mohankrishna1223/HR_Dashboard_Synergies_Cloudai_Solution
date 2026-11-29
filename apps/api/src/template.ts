@@ -128,13 +128,15 @@ export const DEFAULT_EMAIL_TEMPLATE_HTML = `<!doctype html>
 </td></tr></table>
 </body></html>`;
 
+const RUNTIME_DIR =
+  typeof __dirname !== 'undefined' ? __dirname : path.resolve(process.cwd(), 'src');
 const STATIC_LOGO_CANDIDATES = [
-  path.resolve(__dirname, '../assets/synergy-company-logo.png'),
+  path.resolve(RUNTIME_DIR, '../assets/synergy-company-logo.png'),
   path.resolve(process.cwd(), 'apps/api/assets/synergy-company-logo.png'),
   path.resolve(process.cwd(), 'assets/synergy-company-logo.png'),
 ];
 const STATIC_SIGNATURE_CANDIDATES = [
-  path.resolve(__dirname, '../assets/authorized-signature.png'),
+  path.resolve(RUNTIME_DIR, '../assets/authorized-signature.png'),
   path.resolve(process.cwd(), 'apps/api/assets/authorized-signature.png'),
   path.resolve(process.cwd(), 'assets/authorized-signature.png'),
 ];

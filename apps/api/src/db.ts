@@ -3,7 +3,9 @@ import dotenv from 'dotenv';
 import fs from 'fs';
 import path from 'path';
 
-const ENV_FILE_PATH = path.resolve(__dirname, '../.env');
+const RUNTIME_DIR =
+  typeof __dirname !== 'undefined' ? __dirname : path.resolve(process.cwd(), 'src');
+const ENV_FILE_PATH = path.resolve(RUNTIME_DIR, '../.env');
 
 function readRuntimeEnv(key: string): string {
   const fromProcess = (process.env[key] || '').trim();
@@ -48,9 +50,12 @@ let cachedSqlite: any = null;
 function getSqlite(): any {
   if (cachedSqlite) return cachedSqlite;
   // Lazy-require so Vercel Linux functions using Supabase never load native better-sqlite3
+  if (typeof require === 'undefined') {
+    throw new Error('SUPABASE_URL and SUPABASE_SECRET_KEY must be set in serverless environments.');
+  }
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const Database = require('better-sqlite3');
-  const dataDir = path.resolve(__dirname, '../../../data');
+  const dataDir = path.resolve(RUNTIME_DIR, '../../../data');
   fs.mkdirSync(dataDir, { recursive: true });
   const dbPath = path.join(dataDir, 'synergy-hr.db');
   const db = new Database(dbPath);
@@ -682,7 +687,7 @@ export async function deleteCampaignRecord(campaignId: string): Promise<boolean>
 }
 
 // --- Private Binary File Storage (Supabase Storage or local storage/campaigns) ---
-const LOCAL_STORAGE_ROOT = path.resolve(__dirname, '../../../storage/campaigns');
+const LOCAL_STORAGE_ROOT = path.resolve(RUNTIME_DIR, '../../../storage/campaigns');
 
 export async function saveCampaignFile(
   campaignId: string,

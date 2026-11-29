@@ -31,7 +31,9 @@ export class ZohoAmbiguousError extends Error {
   }
 }
 
-const ENV_FILE_PATH = path.resolve(__dirname, '../.env');
+const RUNTIME_DIR =
+  typeof __dirname !== 'undefined' ? __dirname : path.resolve(process.cwd(), 'src');
+const ENV_FILE_PATH = path.resolve(RUNTIME_DIR, '../.env');
 
 function getEnvConfig() {
   const fileEnv = fs.existsSync(ENV_FILE_PATH)

@@ -48,7 +48,12 @@ import {
 } from './zoho.js';
 import { sendNextCampaignRecipient } from './queue.js';
 
-dotenv.config({ path: path.resolve(__dirname, '../.env') });
+const RUNTIME_DIR =
+  typeof __dirname !== 'undefined' ? __dirname : path.resolve(process.cwd(), 'src');
+const ENV_FILE_PATH = path.resolve(RUNTIME_DIR, '../.env');
+if (fs.existsSync(ENV_FILE_PATH)) {
+  dotenv.config({ path: ENV_FILE_PATH });
+}
 dotenv.config();
 
 const app = express();
