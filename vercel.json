@@ -7,7 +7,8 @@
     },
     "web": {
       "root": "apps/web",
-      "framework": "vite"
+      "framework": "vite",
+      "installCommand": "npm install --include=optional && node -e \"const v=require(require.resolve('rolldown/package.json')).version;require('child_process').execSync('npm install --no-save @rolldown/binding-linux-x64-gnu@'+v,{stdio:'inherit'})\""
     }
   },
   "rewrites": [
