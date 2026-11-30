@@ -61,13 +61,18 @@ const PORT = Number(process.env.PORT) || 4000;
 const FRONTEND_URL = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
 const HR_ADMIN_PASSWORD = process.env.HR_ADMIN_PASSWORD || 'change-this-admin-password';
 
+const ALLOWED_ORIGINS = new Set([
+  FRONTEND_URL,
+  'http://localhost:5173',
+  'https://hr.synergycloudai.com',
+]);
+
 app.use(
   cors({
     origin: (origin, callback) => {
       if (
         !origin ||
-        origin === FRONTEND_URL ||
-        origin === 'http://localhost:5173' ||
+        ALLOWED_ORIGINS.has(origin) ||
         /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)
       ) {
         callback(null, true);
