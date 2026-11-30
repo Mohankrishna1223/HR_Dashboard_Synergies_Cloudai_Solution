@@ -1,6 +1,5 @@
 import fs from 'fs';
 import path from 'path';
-import puppeteer from 'puppeteer-core';
 
 const LOCAL_BROWSER_PATHS = [
   process.env.PUPPETEER_EXECUTABLE_PATH || '',
@@ -61,6 +60,7 @@ export async function generateOfferPdfBuffers(jobs: PdfGenerationJob[]): Promise
   if (jobs.length === 0) return results;
 
   const { executablePath, args } = await resolveBrowserLaunchOptions();
+  const puppeteer = (await import('puppeteer-core')).default;
   const browser = await puppeteer.launch({
     executablePath,
     headless: true,
