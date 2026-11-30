@@ -73,6 +73,7 @@ export function App() {
 
   const [zoho, setZoho] = useState<ZohoStatus | null>(null);
   const [campaigns, setCampaigns] = useState<CampaignSummary[]>([]);
+  const [dashboardLoading, setDashboardLoading] = useState<boolean>(() => Boolean(getAuthToken()));
   const [activeTab, setActiveTab] = useState<'campaigns' | 'create'>('campaigns');
   const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<'recipients' | 'audit'>('recipients');
@@ -164,6 +165,10 @@ export function App() {
           setAuthToken(null);
           setToken(null);
         }
+      } finally {
+        if (!cancelled) {
+          setDashboardLoading(false);
+        }
       }
     }
 
@@ -254,6 +259,7 @@ export function App() {
         body: JSON.stringify({ password }),
       });
       setAuthToken(res.token);
+      setDashboardLoading(true);
       setToken(res.token);
       setPassword('');
     } catch (err) {
@@ -547,7 +553,9 @@ export function App() {
           </div>
         </div>
         <div className="topbar-actions">
-          {zoho?.connected ? (
+          {dashboardLoading && !zoho ? (
+            <span className="skeleton skeleton-pill" aria-label="Loading Zoho connection status" />
+          ) : zoho?.connected ? (
             <>
               <span className="badge badge-ok">Zoho Connected: {zoho.senderEmail}</span>
               <button type="button" className="btn btn-secondary btn-sm" onClick={handleConnectZoho}>
@@ -566,6 +574,9 @@ export function App() {
               void apiFetch('/auth/logout', { method: 'POST' }).catch(() => {});
               setAuthToken(null);
               setToken(null);
+              setDashboardLoading(false);
+              setZoho(null);
+              setCampaigns([]);
               setSelectedCampaignId(null);
               setDetail(null);
               setPreviewData(null);
@@ -654,7 +665,46 @@ export function App() {
                 </button>
               </div>
 
-              {campaigns.length === 0 ? (
+              {dashboardLoading ? (
+                <div className="table-wrap" aria-busy="true" aria-label="Loading dashboard campaigns">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Batch Name</th>
+                        <th>Project</th>
+                        <th>Status</th>
+                        <th>Progress</th>
+                        <th>Created</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[0, 1, 2, 3].map((row) => (
+                        <tr key={row}>
+                          <td>
+                            <span className="skeleton skeleton-cell" style={{ width: '78%' }} />
+                          </td>
+                          <td>
+                            <span className="skeleton skeleton-cell" style={{ width: '64%' }} />
+                          </td>
+                          <td>
+                            <span className="skeleton skeleton-cell" style={{ width: 84, height: 22, borderRadius: 999 }} />
+                          </td>
+                          <td>
+                            <span className="skeleton skeleton-cell" style={{ width: '58%' }} />
+                          </td>
+                          <td>
+                            <span className="skeleton skeleton-cell" style={{ width: '72%' }} />
+                          </td>
+                          <td>
+                            <span className="skeleton skeleton-cell" style={{ width: 120, height: 28 }} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : campaigns.length === 0 ? (
                 <div className="empty-state">
                   <p style={{ margin: '0 0 12px' }}>No campaigns created yet.</p>
                   <button type="button" className="btn btn-primary" onClick={() => setActiveTab('create')}>
@@ -696,6 +746,7 @@ export function App() {
                                 type="button"
                                 className="btn btn-secondary btn-sm"
                                 onClick={() => {
+                                  setDetail(null);
                                   setPreviewData(null);
                                   setDetailTab('recipients');
                                   setSelectedCampaignId(c.id);
@@ -943,7 +994,12 @@ export function App() {
             </div>
           </div>
 
-          {detail && (
+          {!detail ? (
+            <section className="card batch-loading-card" role="status" aria-live="polite">
+              <span className="spinner-lg" aria-hidden="true" />
+              <span>Loading batch details...</span>
+            </section>
+          ) : (
             <>
               <section className="card">
                 <div className="card-header" style={{ marginBottom: 16 }}>

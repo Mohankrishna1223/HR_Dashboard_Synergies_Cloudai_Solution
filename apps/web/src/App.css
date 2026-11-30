@@ -550,3 +550,61 @@ tbody tr:hover {
   border-radius: 8px;
   background: #ffffff;
 }
+
+/* --- Loading States: Dashboard Skeleton & Circular Batch Spinner --- */
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.skeleton {
+  display: inline-block;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #eef2f7 25%, #e2e8f0 50%, #eef2f7 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+.skeleton-pill {
+  width: 170px;
+  height: 28px;
+  border-radius: 999px;
+}
+
+.skeleton-cell {
+  display: block;
+  height: 14px;
+  border-radius: 6px;
+}
+
+.spinner-lg {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 3.5px solid #dbe4f0;
+  border-top-color: var(--primary);
+  animation: spin 0.75s linear infinite;
+}
+
+.batch-loading-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 64px 24px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 500;
+}
