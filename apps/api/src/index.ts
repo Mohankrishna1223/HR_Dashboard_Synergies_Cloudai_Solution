@@ -220,6 +220,79 @@ app.post('/api/auth/logout', requireAdminAuth, (req, res) => {
   res.json({ ok: true });
 });
 
+// --- Synergy Learn Approver Single-Use Ticket Proxy ---
+app.post('/api/approvals/ticket', requireAdminAuth, async (req, res) => {
+  const approverApiKey = (process.env.SYNERGY_APPROVER_API_KEY || '').trim();
+  if (!approverApiKey) {
+    res.status(500).json({ error: 'SYNERGY_APPROVER_API_KEY is not configured in server environment variables.' });
+    return;
+  }
+
+  const learnBaseUrl = (process.env.SYNERGY_LEARN_BASE_URL || 'https://learn.synergycloudai.com').replace(
+    /\/+$/,
+    ''
+  );
+  const body = (req.body || {}) as {
+    reviewer_name?: string;
+    target_tab?: string;
+    embed?: boolean;
+  };
+  const reviewerName = (body.reviewer_name || 'HR Admin').trim() || 'HR Admin';
+  const targetTab = body.target_tab === 'approvals' ? 'approvals' : 'permissions';
+  const embed = body.embed !== false;
+
+  try {
+    const upstreamRes = await fetch(`${learnBaseUrl}/api/auth/approver-ticket`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Approver-Api-Key': approverApiKey,
+      },
+      body: JSON.stringify({
+        reviewer_name: reviewerName,
+        target_tab: targetTab,
+        embed,
+      }),
+    });
+
+    const rawText = await upstreamRes.text();
+    let parsed: { launch_url?: string; detail?: string; error?: string } = {};
+    try {
+      parsed = JSON.parse(rawText) as { launch_url?: string; detail?: string; error?: string };
+    } catch {
+      parsed = {};
+    }
+
+    if (!upstreamRes.ok || !parsed.launch_url) {
+      const upstreamReason = parsed.error || parsed.detail || rawText || upstreamRes.statusText;
+      res.status(upstreamRes.status >= 400 ? upstreamRes.status : 502).json({
+        error: `Approver ticket request failed (${upstreamRes.status}): ${upstreamReason}`,
+      });
+      return;
+    }
+
+    const launchUrl = /^https?:\/\//i.test(parsed.launch_url)
+      ? parsed.launch_url
+      : `${learnBaseUrl}${parsed.launch_url.startsWith('/') ? '' : '/'}${parsed.launch_url}`;
+
+    await logAudit(null, 'APPROVER_TICKET_ISSUED', 'hr-admin', {
+      reviewerName,
+      targetTab,
+      embed,
+    });
+
+    res.json({
+      launchUrl,
+      launch_url: parsed.launch_url,
+      targetTab,
+    });
+  } catch (err) {
+    res.status(502).json({
+      error: `Failed to reach Synergy Learn approver endpoint: ${(err as Error).message}`,
+    });
+  }
+});
+
 // --- Zoho OAuth 2.0 (India Data Centre) ---
 app.get('/api/zoho/status', requireAdminAuth, async (_req, res) => {
   const row = await getOAuthToken();

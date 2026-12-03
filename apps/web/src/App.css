@@ -664,6 +664,22 @@ tbody tr:hover {
   background: var(--surface);
 }
 
+.approvals-frame {
+  width: 100%;
+  height: 760px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  display: block;
+}
+
+.approvals-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 /* --- Loading States (Flat Surface Pulse + Clean Circular Progress Indicator) --- */
 @keyframes skeleton-pulse {
   0%,

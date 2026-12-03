@@ -105,7 +105,12 @@ export function App() {
   const [zoho, setZoho] = useState<ZohoStatus | null>(null);
   const [campaigns, setCampaigns] = useState<CampaignSummary[]>([]);
   const [dashboardLoading, setDashboardLoading] = useState<boolean>(() => Boolean(getAuthToken()));
-  const [activeTab, setActiveTab] = useState<'campaigns' | 'create'>('campaigns');
+  const [activeTab, setActiveTab] = useState<'campaigns' | 'create' | 'approvals'>('campaigns');
+  const [approvalTargetTab, setApprovalTargetTab] = useState<'permissions' | 'approvals'>('permissions');
+  const [reviewerName, setReviewerName] = useState('HR Admin');
+  const [approvalUrl, setApprovalUrl] = useState<string | null>(null);
+  const [approvalLoading, setApprovalLoading] = useState(false);
+  const [approvalError, setApprovalError] = useState('');
   const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<'recipients' | 'audit'>('recipients');
   const [detail, setDetail] = useState<CampaignDetail | null>(null);
@@ -309,6 +314,39 @@ export function App() {
       window.location.href = res.authUrl;
     } catch (err) {
       handleApiError(err);
+    }
+  }
+
+  async function loadApprovalSession(targetTab: 'permissions' | 'approvals', openInNewTab = false) {
+    setApprovalError('');
+    if (!openInNewTab) {
+      setApprovalUrl(null);
+    }
+    setApprovalLoading(true);
+    try {
+      const res = await apiFetch<{ launchUrl: string }>('/approvals/ticket', {
+        method: 'POST',
+        body: JSON.stringify({
+          reviewer_name: reviewerName.trim() || 'HR Admin',
+          target_tab: targetTab,
+          embed: !openInNewTab,
+        }),
+      });
+      if (openInNewTab) {
+        window.open(res.launchUrl, '_blank', 'noopener,noreferrer');
+      } else {
+        setApprovalUrl(res.launchUrl);
+      }
+    } catch (err) {
+      const typed = err as Error & { status?: number };
+      if (typed.status === 401) {
+        setAuthToken(null);
+        setToken(null);
+        return;
+      }
+      setApprovalError(typed.message || 'Could not load approver session.');
+    } finally {
+      setApprovalLoading(false);
     }
   }
 
@@ -662,6 +700,8 @@ export function App() {
               setSelectedCampaignId(null);
               setDetail(null);
               setPreviewData(null);
+              setApprovalUrl(null);
+              setApprovalError('');
             }}
           >
             <SignOutIcon size={16} />
@@ -743,6 +783,18 @@ export function App() {
                 >
                   <PlusIcon size={14} />
                   <span>New campaign</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'approvals'}
+                  className={`tab-btn ${activeTab === 'approvals' ? 'active' : ''}`}
+                  onClick={() => {
+                    setActiveTab('approvals');
+                    void loadApprovalSession(approvalTargetTab);
+                  }}
+                >
+                  Permissions &amp; approvals
                 </button>
               </div>
             </nav>
@@ -881,7 +933,7 @@ export function App() {
                   </div>
                 )}
               </section>
-            ) : (
+            ) : activeTab === 'create' ? (
               <section className="card">
                 <div className="card-header">
                   <div>
@@ -1108,6 +1160,105 @@ export function App() {
                     </button>
                   </div>
                 </form>
+              </section>
+            ) : (
+              <section className="card">
+                <div className="card-header">
+                  <div>
+                    <h2 className="heading-6">Permission manager and approvals</h2>
+                    <p className="card-desc body-6">
+                      Launches an authenticated Synergy Learn reviewer session using a single use ticket issued by your HR backend.
+                    </p>
+                  </div>
+                  <div className="approvals-controls">
+                    <div className="field">
+                      <label htmlFor="approvals-reviewer">Reviewer name</label>
+                      <input
+                        id="approvals-reviewer"
+                        className="input"
+                        type="text"
+                        value={reviewerName}
+                        onChange={(e) => setReviewerName(e.target.value)}
+                        placeholder="HR Admin"
+                      />
+                    </div>
+                    <div className="tabs" role="group" aria-label="Target console view">
+                      <button
+                        type="button"
+                        className={`tab-btn ${approvalTargetTab === 'permissions' ? 'active' : ''}`}
+                        onClick={() => {
+                          setApprovalTargetTab('permissions');
+                          void loadApprovalSession('permissions');
+                        }}
+                      >
+                        Permissions
+                      </button>
+                      <button
+                        type="button"
+                        className={`tab-btn ${approvalTargetTab === 'approvals' ? 'active' : ''}`}
+                        onClick={() => {
+                          setApprovalTargetTab('approvals');
+                          void loadApprovalSession('approvals');
+                        }}
+                      >
+                        Approvals
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={approvalLoading}
+                      onClick={() => void loadApprovalSession(approvalTargetTab)}
+                    >
+                      <RefreshIcon size={16} />
+                      <span>{approvalLoading ? 'Connecting...' : 'Reload session'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={approvalLoading}
+                      onClick={() => void loadApprovalSession(approvalTargetTab, true)}
+                    >
+                      <span>Open in new tab</span>
+                    </button>
+                  </div>
+                </div>
+
+                {approvalError && (
+                  <div className="alert alert-err" role="alert">
+                    <WarningCircleIcon size={16} />
+                    <div className="alert-body">{approvalError}</div>
+                  </div>
+                )}
+
+                {approvalLoading ? (
+                  <div className="batch-loading-card" role="status" aria-live="polite">
+                    <span className="spinner-lg" aria-hidden="true" />
+                    <span className="body-5">Requesting approver session ticket...</span>
+                  </div>
+                ) : approvalUrl ? (
+                  <iframe
+                    key={approvalUrl}
+                    src={approvalUrl}
+                    title="Synergy Learn Permission Manager and Approvals"
+                    className="approvals-frame"
+                  />
+                ) : (
+                  <div className="empty-state">
+                    <h3 className="heading-6 empty-state-title">Approver session not loaded</h3>
+                    <p className="body-6 empty-state-desc">
+                      Select Reload session to request a fresh single use launch ticket.
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-md"
+                      onClick={() => void loadApprovalSession(approvalTargetTab)}
+                    >
+                      <RefreshIcon size={16} />
+                      <span>Launch permission manager</span>
+                    </button>
+                  </div>
+                )}
               </section>
             )}
           </>
