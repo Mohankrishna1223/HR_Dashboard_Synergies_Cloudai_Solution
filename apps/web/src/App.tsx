@@ -1,6 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
 import { API_BASE, apiFetch, getAuthToken, getPrivatePdfUrl, setAuthToken } from './api';
+import {
+  ArrowLeftIcon,
+  CheckCircleIcon,
+  CloseIcon,
+  EyeIcon,
+  EyeSlashIcon,
+  PaperPlaneIcon,
+  PlusIcon,
+  RefreshIcon,
+  SignOutIcon,
+  TrashIcon,
+  UploadIcon,
+  WarningCircleIcon,
+} from './Icons';
 
 interface ZohoStatus {
   connected: boolean;
@@ -57,6 +71,23 @@ interface PreviewData {
   html: string;
 }
 
+const STATUS_LABELS: Record<string, string> = {
+  VALIDATED: 'Validated',
+  APPROVED: 'Approved',
+  SENDING: 'Sending',
+  COMPLETED: 'Completed',
+  PAUSED_PROVIDER_LIMIT: 'Paused on provider limit',
+  ACCEPTED_BY_ZOHO: 'Accepted by Zoho',
+  PENDING: 'Pending',
+  QUEUED: 'Queued',
+  FAILED: 'Failed',
+  AMBIGUOUS: 'Needs review',
+};
+
+function formatStatusLabel(status: string): string {
+  return STATUS_LABELS[status] || status;
+}
+
 function statusBadgeClass(status: string): string {
   if (status === 'COMPLETED' || status === 'ACCEPTED_BY_ZOHO') return 'badge badge-ok';
   if (status === 'FAILED' || status === 'PAUSED_PROVIDER_LIMIT') return 'badge badge-err';
@@ -83,7 +114,9 @@ export function App() {
   // Campaign form defaults
   const [name, setName] = useState('VoiceOps AI Weekly Offer Batch');
   const [project, setProject] = useState('VoiceOps AI');
-  const [projectSubtitle, setProjectSubtitle] = useState('VoiceOps AI – Cloud, Full-Stack Engineering & Generative AI');
+  const [projectSubtitle, setProjectSubtitle] = useState(
+    'VoiceOps AI – Cloud, Full-Stack Engineering & Generative AI'
+  );
   const [position, setPosition] = useState('AI Software Engineering Intern');
   const [duration, setDuration] = useState('8 Weeks / 40 Working Days');
   const [dates, setDates] = useState('15 December 2026 – 15 February 2027');
@@ -101,7 +134,7 @@ export function App() {
   const [bannerMsg, setBannerMsg] = useState<{ type: 'ok' | 'err' | 'warn'; text: string } | null>(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('zoho') === 'connected') {
-      return { type: 'ok', text: 'Zoho Mail India account connected successfully.' };
+      return { type: 'ok', text: 'Zoho Mail India account connected.' };
     }
     return null;
   });
@@ -207,7 +240,7 @@ export function App() {
     };
   }, [selectedCampaignId, token, handleApiError, refreshDashboard]);
 
-  // Drive serverless step-by-step dispatch when campaign status is SENDING
+  // Drive serverless step dispatch when campaign status is SENDING
   useEffect(() => {
     if (!selectedCampaignId || !token || detail?.campaign.status !== 'SENDING') return;
     let cancelled = false;
@@ -286,7 +319,10 @@ export function App() {
       return;
     }
     if (!/\.(png|jpe?g|webp|gif)$/i.test(file.name)) {
-      setBannerMsg({ type: 'err', text: 'Banner image must be a .png, .jpg, .jpeg, .webp, or .gif file.' });
+      setBannerMsg({
+        type: 'err',
+        text: 'Upload failed. Banner image must be a .png, .jpg, .jpeg, .webp, or .gif file.',
+      });
       return;
     }
     setBannerFile(file);
@@ -304,7 +340,20 @@ export function App() {
     setBannerMsg(null);
 
     if (!spreadsheetFile) {
-      setBannerMsg({ type: 'err', text: 'Select the Excel/CSV spreadsheet containing Employee_ID, Name, and Email.' });
+      setBannerMsg({
+        type: 'err',
+        text: 'Select the spreadsheet containing Employee_ID, Name, and Email.',
+      });
+      return;
+    }
+
+    if (bannerUrl.trim() && !/^https?:\/\/.+/i.test(bannerUrl.trim())) {
+      setBannerMsg({ type: 'err', text: 'Banner URL must start with http:// or https://.' });
+      return;
+    }
+
+    if (logoUrl.trim() && !/^https?:\/\/.+/i.test(logoUrl.trim())) {
+      setBannerMsg({ type: 'err', text: 'Company logo URL must start with http:// or https://.' });
       return;
     }
 
@@ -336,12 +385,13 @@ export function App() {
       setValidationWarnings(res.validation.warnings || []);
       setBannerMsg({
         type: 'ok',
-        text: 'Personalized emails & offer-letter PDFs generated! Inspect each candidate below before approving.',
+        text: 'Personalized emails and offer letter PDFs generated. Inspect each candidate below before approving.',
       });
       await refreshDashboard();
       setBannerFile(null);
       setBannerPreviewUrl(null);
       setSpreadsheetFile(null);
+      setDetail(null);
       setSelectedCampaignId(res.campaignId);
       setDetailTab('recipients');
       setPreviewData(null);
@@ -372,13 +422,13 @@ export function App() {
   }
 
   async function handleApproveAndSend(campaignId: string) {
-    if (!window.confirm('Confirm HR Approval: Send individualized offer emails via Zoho Mail now?')) {
+    if (!window.confirm('Confirm HR approval to send individualized offer emails via Zoho Mail now?')) {
       return;
     }
     setBusy(true);
     try {
       await apiFetch(`/campaigns/${campaignId}/approve-and-send`, { method: 'POST' });
-      setBannerMsg({ type: 'ok', text: 'Campaign approved. Sequential Zoho sending started (1 email every 5s).' });
+      setBannerMsg({ type: 'ok', text: 'Campaign approved. Sequential Zoho sending started at one email every 5 seconds.' });
       await refreshCampaignDetail(campaignId);
       await refreshDashboard();
     } catch (err) {
@@ -394,7 +444,7 @@ export function App() {
       const res = await apiFetch<{ requeuedCount: number }>(`/campaigns/${campaignId}/retry-failed`, {
         method: 'POST',
       });
-      setBannerMsg({ type: 'ok', text: `Re-queued ${res.requeuedCount} failed recipient(s) for sending.` });
+      setBannerMsg({ type: 'ok', text: `Queued ${res.requeuedCount} failed recipient(s) for sending.` });
       await refreshCampaignDetail(campaignId);
     } catch (err) {
       handleApiError(err);
@@ -416,7 +466,7 @@ export function App() {
   }
 
   async function handleDeleteCampaign(campaignId: string, campaignName: string) {
-    if (!window.confirm(`Delete campaign batch "${campaignName}" and all its generated offer letters?`)) {
+    if (!window.confirm(`Delete campaign batch "${campaignName}" and all generated offer letters?`)) {
       return;
     }
     setBusy(true);
@@ -461,7 +511,7 @@ export function App() {
   async function handleResendRecipient(campaignId: string, recipient: RecipientRecord) {
     const needsExtraConfirm = recipient.status === 'ACCEPTED_BY_ZOHO' || recipient.status === 'AMBIGUOUS';
     const prompt = needsExtraConfirm
-      ? `${recipient.name} already has status ${recipient.status}. Resend the offer email to ${recipient.email}?`
+      ? `${recipient.name} already has status ${formatStatusLabel(recipient.status)}. Resend the offer email to ${recipient.email}?`
       : `Resend the offer email to ${recipient.name} (${recipient.email})?`;
     if (!window.confirm(prompt)) {
       return;
@@ -470,7 +520,7 @@ export function App() {
     setBannerMsg(null);
     try {
       await apiFetch(`/campaigns/${campaignId}/recipients/${recipient.id}/resend`, { method: 'POST' });
-      setBannerMsg({ type: 'ok', text: `Offer email resent to ${recipient.email}.` });
+      setBannerMsg({ type: 'ok', text: `Offer email sent to ${recipient.email}.` });
       await refreshCampaignDetail(campaignId);
       await refreshDashboard();
     } catch (err) {
@@ -483,73 +533,101 @@ export function App() {
 
   if (!token) {
     return (
-      <main className="login-page">
-        <section className="login-card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-            <img
-              src={`${API_BASE}/assets/logo.png`}
-              alt="Synergy Cloud AI Solutions"
-              style={{ width: 52, height: 52, objectFit: 'contain', borderRadius: 8, border: '1px solid var(--border)' }}
-            />
-            <div>
-              <div className="login-eyebrow" style={{ marginBottom: 2 }}>Synergy Cloud AI Solutions</div>
-              <h1 className="login-title" style={{ margin: 0 }}>HR Mail Automation</h1>
-            </div>
-          </div>
-          <p className="login-subtitle">Sign in as HR Administrator to manage offer campaigns.</p>
-
-          {authError && (
-            <div className="alert alert-err" role="alert">
-              {authError}
-            </div>
-          )}
-
-          <form onSubmit={handleLogin}>
-            <div className="field" style={{ marginBottom: 16 }}>
-              <label htmlFor="hr-admin-password">HR Admin Password</label>
-              <div className="password-wrap">
-                <input
-                  id="hr-admin-password"
-                  className="input"
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter HR Admin password"
-                  autoComplete="current-password"
-                  required
-                  disabled={loggingIn}
-                />
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  disabled={loggingIn}
-                >
-                  {showPassword ? 'Hide' : 'Show'}
-                </button>
+      <>
+        <a className="skip-link" href="#main-content">
+          Skip to main content
+        </a>
+        <main id="main-content" className="login-page">
+          <section className="login-card" aria-labelledby="login-heading">
+            <div className="login-brand">
+              <img
+                src={`${API_BASE}/assets/logo.png`}
+                alt="Synergy Cloud AI Solutions company logo"
+                className="brand-logo-lg"
+              />
+              <div>
+                <div className="login-eyebrow caption-3">Synergy Cloud AI Solutions</div>
+                <h1 id="login-heading" className="heading-5">
+                  HR Offer Portal
+                </h1>
               </div>
             </div>
-            <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loggingIn || !password}>
-              {loggingIn ? 'Signing In...' : 'Sign In'}
-            </button>
-          </form>
-        </section>
-      </main>
+            <p className="login-subtitle body-6">
+              Sign in as HR administrator to prepare, review, and dispatch offer campaigns.
+            </p>
+
+            {authError && (
+              <div className="alert alert-err" role="alert">
+                <WarningCircleIcon size={16} />
+                <div className="alert-body">{authError}</div>
+              </div>
+            )}
+
+            <form onSubmit={handleLogin}>
+              <div className="field">
+                <label htmlFor="hr-admin-password">HR administrator password</label>
+                <div className="password-wrap">
+                  <input
+                    id="hr-admin-password"
+                    className="input"
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter administrator password"
+                    autoComplete="current-password"
+                    required
+                    disabled={loggingIn}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    disabled={loggingIn}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeSlashIcon size={16} /> : <EyeIcon size={16} />}
+                    <span>{showPassword ? 'Hide' : 'Show'}</span>
+                  </button>
+                </div>
+              </div>
+              <div className="form-actions">
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-md btn-full"
+                  disabled={loggingIn || !password}
+                >
+                  {loggingIn ? 'Signing in...' : 'Sign in to dashboard'}
+                </button>
+              </div>
+            </form>
+          </section>
+          <footer className="app-footer caption-5">
+            <span>Synergy Cloud AI Solutions Private Limited</span>
+            <span>Internal HR administration portal</span>
+          </footer>
+        </main>
+      </>
     );
   }
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content">
+        Skip to main content
+      </a>
+
       <header className="topbar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div className="topbar-brand">
           <img
             src={`${API_BASE}/assets/logo.png`}
-            alt="Synergy Cloud AI Solutions"
-            style={{ width: 44, height: 44, objectFit: 'contain', borderRadius: 8, border: '1px solid var(--border)', background: '#fff' }}
+            alt="Synergy Cloud AI Solutions company logo"
+            className="brand-logo-sm"
           />
           <div>
-            <h1 className="brand-title">Synergy HR Offer-Letter Automation</h1>
-            <div className="brand-sub">Zoho Mail India (mail.zoho.in) • Placeholder Template → Auto PDF &amp; Email</div>
+            <h1 className="heading-6">Synergy HR Offer Letter Automation</h1>
+            <div className="brand-sub caption-5">
+              Zoho Mail India workspace for batch PDF generation and email dispatch
+            </div>
           </div>
         </div>
         <div className="topbar-actions">
@@ -557,14 +635,18 @@ export function App() {
             <span className="skeleton skeleton-pill" aria-label="Loading Zoho connection status" />
           ) : zoho?.connected ? (
             <>
-              <span className="badge badge-ok">Zoho Connected: {zoho.senderEmail}</span>
+              <span className="badge badge-ok">
+                <CheckCircleIcon size={14} />
+                <span>Zoho connected: {zoho.senderEmail}</span>
+              </span>
               <button type="button" className="btn btn-secondary btn-sm" onClick={handleConnectZoho}>
-                Switch / Reconnect Zoho
+                <RefreshIcon size={14} />
+                <span>Switch Zoho account</span>
               </button>
             </>
           ) : (
             <button type="button" className="btn btn-warning" onClick={handleConnectZoho}>
-              Connect Zoho Mail (India)
+              Connect Zoho Mail
             </button>
           )}
           <button
@@ -582,683 +664,789 @@ export function App() {
               setPreviewData(null);
             }}
           >
-            Logout
+            <SignOutIcon size={16} />
+            <span>Sign out</span>
           </button>
         </div>
       </header>
 
-      {zoho?.connected && zoho.smtpConfigured === false && (
-        <div className="alert alert-warn" role="status">
-          <strong>Inline Email Images (Gmail):</strong> Add <code>ZOHO_SMTP_PASSWORD</code> (your Zoho Mail App
-          Password) to <code>apps/api/.env</code> and restart <code>npm run dev:api</code> so embedded company logos
-          and dropped banner images render inside Gmail/Outlook.
-        </div>
-      )}
-
-      {bannerMsg && (
-        <div
-          className={`alert ${
-            bannerMsg.type === 'ok' ? 'alert-ok' : bannerMsg.type === 'warn' ? 'alert-warn' : 'alert-err'
-          }`}
-          role="status"
-        >
-          {bannerMsg.text}
-        </div>
-      )}
-
-      {validationErrors.length > 0 && (
-        <div className="alert alert-err">
-          <strong>Validation Errors (Upload Rejected)</strong>
-          <ul>
-            {validationErrors.map((errText, idx) => (
-              <li key={idx}>{errText}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {validationWarnings.length > 0 && (
-        <div className="alert alert-warn">
-          <strong>Validation Warnings</strong>
-          <ul>
-            {validationWarnings.map((warnText, idx) => (
-              <li key={idx}>{warnText}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {!selectedCampaignId ? (
-        <>
-          <div className="nav-bar">
-            <div className="tabs" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'campaigns'}
-                className={`tab-btn ${activeTab === 'campaigns' ? 'active' : ''}`}
-                onClick={() => setActiveTab('campaigns')}
-              >
-                Campaigns ({campaigns.length})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'create'}
-                className={`tab-btn ${activeTab === 'create' ? 'active' : ''}`}
-                onClick={() => setActiveTab('create')}
-              >
-                + New Campaign
-              </button>
+      <main id="main-content">
+        {zoho?.connected && zoho.smtpConfigured === false && (
+          <div className="alert alert-warn" role="status">
+            <WarningCircleIcon size={16} />
+            <div className="alert-body">
+              <strong>Inline email images:</strong> Configure <code>ZOHO_SMTP_PASSWORD</code> in server
+              environment variables so company logos and banner images render inside Gmail and Outlook.
             </div>
           </div>
+        )}
 
-          {activeTab === 'campaigns' ? (
-            <section className="card">
-              <div className="card-header">
-                <div>
-                  <h2 className="card-title">Campaign Batches</h2>
-                  <p className="card-desc">Inspect generated batches, preview emails &amp; PDFs, and track delivery.</p>
-                </div>
-                <button type="button" className="btn btn-primary" onClick={() => setActiveTab('create')}>
-                  + New Campaign
+        {bannerMsg && (
+          <div
+            className={`alert ${
+              bannerMsg.type === 'ok' ? 'alert-ok' : bannerMsg.type === 'warn' ? 'alert-warn' : 'alert-err'
+            }`}
+            role={bannerMsg.type === 'err' ? 'alert' : 'status'}
+          >
+            {bannerMsg.type === 'ok' ? <CheckCircleIcon size={16} /> : <WarningCircleIcon size={16} />}
+            <div className="alert-body">{bannerMsg.text}</div>
+          </div>
+        )}
+
+        {validationErrors.length > 0 && (
+          <div className="alert alert-err" role="alert">
+            <WarningCircleIcon size={16} />
+            <div className="alert-body">
+              <strong>Validation errors found in uploaded spreadsheet</strong>
+              <ul>
+                {validationErrors.map((errText, idx) => (
+                  <li key={idx}>{errText}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+
+        {validationWarnings.length > 0 && (
+          <div className="alert alert-warn" role="status">
+            <WarningCircleIcon size={16} />
+            <div className="alert-body">
+              <strong>Validation warnings</strong>
+              <ul>
+                {validationWarnings.map((warnText, idx) => (
+                  <li key={idx}>{warnText}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+
+        {!selectedCampaignId ? (
+          <>
+            <nav className="nav-bar" aria-label="Campaign workspace">
+              <div className="tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'campaigns'}
+                  className={`tab-btn ${activeTab === 'campaigns' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('campaigns')}
+                >
+                  Campaigns ({campaigns.length})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'create'}
+                  className={`tab-btn ${activeTab === 'create' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('create')}
+                >
+                  <PlusIcon size={14} />
+                  <span>New campaign</span>
                 </button>
               </div>
+            </nav>
 
-              {dashboardLoading ? (
-                <div className="table-wrap" aria-busy="true" aria-label="Loading dashboard campaigns">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Batch Name</th>
-                        <th>Project</th>
-                        <th>Status</th>
-                        <th>Progress</th>
-                        <th>Created</th>
-                        <th>Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {[0, 1, 2, 3].map((row) => (
-                        <tr key={row}>
-                          <td>
-                            <span className="skeleton skeleton-cell" style={{ width: '78%' }} />
-                          </td>
-                          <td>
-                            <span className="skeleton skeleton-cell" style={{ width: '64%' }} />
-                          </td>
-                          <td>
-                            <span className="skeleton skeleton-cell" style={{ width: 84, height: 22, borderRadius: 999 }} />
-                          </td>
-                          <td>
-                            <span className="skeleton skeleton-cell" style={{ width: '58%' }} />
-                          </td>
-                          <td>
-                            <span className="skeleton skeleton-cell" style={{ width: '72%' }} />
-                          </td>
-                          <td>
-                            <span className="skeleton skeleton-cell" style={{ width: 120, height: 28 }} />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : campaigns.length === 0 ? (
-                <div className="empty-state">
-                  <p style={{ margin: '0 0 12px' }}>No campaigns created yet.</p>
-                  <button type="button" className="btn btn-primary" onClick={() => setActiveTab('create')}>
-                    Create Your First Campaign
+            {activeTab === 'campaigns' ? (
+              <section className="card">
+                <div className="card-header">
+                  <div>
+                    <h2 className="heading-6">Campaign batches</h2>
+                    <p className="card-desc body-6">
+                      Inspect generated batches, preview candidate emails and PDFs, and track delivery status.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-md"
+                    onClick={() => setActiveTab('create')}
+                  >
+                    <PlusIcon size={16} />
+                    <span>New campaign</span>
                   </button>
                 </div>
-              ) : (
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Batch Name</th>
-                        <th>Project</th>
-                        <th>Status</th>
-                        <th>Progress</th>
-                        <th>Created</th>
-                        <th>Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {campaigns.map((c) => (
-                        <tr key={c.id}>
-                          <td>
-                            <strong>{c.name}</strong>
-                          </td>
-                          <td>{c.project}</td>
-                          <td>
-                            <span className={statusBadgeClass(c.status)}>{c.status}</span>
-                          </td>
-                          <td>
-                            {c.sent_count}/{c.total_recipients} Sent
-                            {c.failed_count > 0 ? ` • ${c.failed_count} Failed` : ''}
-                            {c.ambiguous_count > 0 ? ` • ${c.ambiguous_count} Ambiguous` : ''}
-                          </td>
-                          <td>{new Date(c.created_at).toLocaleString()}</td>
-                          <td>
-                            <div className="action-group">
-                              <button
-                                type="button"
-                                className="btn btn-secondary btn-sm"
-                                onClick={() => {
-                                  setDetail(null);
-                                  setPreviewData(null);
-                                  setDetailTab('recipients');
-                                  setSelectedCampaignId(c.id);
-                                }}
-                              >
-                                Open Batch
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-danger btn-sm"
-                                disabled={busy || c.status === 'SENDING'}
-                                onClick={() => handleDeleteCampaign(c.id, c.name)}
-                              >
-                                Delete
-                              </button>
-                            </div>
-                          </td>
+
+                {dashboardLoading ? (
+                  <div className="table-wrap" aria-busy="true" aria-label="Loading dashboard campaigns">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Batch name</th>
+                          <th>Project</th>
+                          <th>Status</th>
+                          <th>Progress</th>
+                          <th>Created</th>
+                          <th>Action</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {[0, 1, 2, 3].map((row) => (
+                          <tr key={row}>
+                            <td>
+                              <span className="skeleton skeleton-cell" style={{ width: '80%' }} />
+                            </td>
+                            <td>
+                              <span className="skeleton skeleton-cell" style={{ width: '64%' }} />
+                            </td>
+                            <td>
+                              <span className="skeleton skeleton-badge" />
+                            </td>
+                            <td>
+                              <span className="skeleton skeleton-cell" style={{ width: '60%' }} />
+                            </td>
+                            <td>
+                              <span className="skeleton skeleton-cell" style={{ width: '72%' }} />
+                            </td>
+                            <td>
+                              <span className="skeleton skeleton-action" />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : campaigns.length === 0 ? (
+                  <div className="empty-state">
+                    <h3 className="heading-6 empty-state-title">No campaigns created yet</h3>
+                    <p className="body-6 empty-state-desc">
+                      Upload a candidate spreadsheet to generate individualized offer PDFs and email previews.
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-md"
+                      onClick={() => setActiveTab('create')}
+                    >
+                      <PlusIcon size={16} />
+                      <span>Create your first campaign</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Batch name</th>
+                          <th>Project</th>
+                          <th>Status</th>
+                          <th>Progress</th>
+                          <th>Created</th>
+                          <th>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {campaigns.map((c) => (
+                          <tr key={c.id}>
+                            <td className="body-4">{c.name}</td>
+                            <td className="body-6">{c.project}</td>
+                            <td>
+                              <span className={statusBadgeClass(c.status)}>{formatStatusLabel(c.status)}</span>
+                            </td>
+                            <td className="body-6">
+                              {c.sent_count}/{c.total_recipients} sent
+                              {c.failed_count > 0 ? `, ${c.failed_count} failed` : ''}
+                              {c.ambiguous_count > 0 ? `, ${c.ambiguous_count} needs review` : ''}
+                            </td>
+                            <td className="caption-5 cell-muted">
+                              {new Date(c.created_at).toLocaleString()}
+                            </td>
+                            <td>
+                              <div className="action-group">
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  onClick={() => {
+                                    setDetail(null);
+                                    setPreviewData(null);
+                                    setDetailTab('recipients');
+                                    setSelectedCampaignId(c.id);
+                                  }}
+                                >
+                                  Open batch
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-danger btn-sm"
+                                  disabled={busy || c.status === 'SENDING'}
+                                  onClick={() => handleDeleteCampaign(c.id, c.name)}
+                                >
+                                  <TrashIcon size={14} />
+                                  <span>Delete</span>
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            ) : (
+              <section className="card">
+                <div className="card-header">
+                  <div>
+                    <h2 className="heading-6">Create offer campaign</h2>
+                    <p className="card-desc body-6">
+                      Upload your candidate spreadsheet with columns <code>Employee_ID</code>,{' '}
+                      <code>Name</code>, and <code>Email</code> to generate personalized emails and offer PDFs.
+                    </p>
+                  </div>
                 </div>
-              )}
-            </section>
-          ) : (
-            <section className="card">
-              <div className="card-header">
-                <div>
-                  <h2 className="card-title">Create Offer Campaign from Templates</h2>
-                  <p className="card-desc">
-                    Upload your candidate spreadsheet (<code>Employee_ID</code>, <code>Name</code>, <code>Email</code>).
-                    The system fills placeholders and automatically generates each candidate&apos;s personalized email and PDF offer letter.
-                  </p>
-                </div>
-              </div>
 
-              <form onSubmit={handleCreateCampaign}>
-                <div className="section-heading">1. Offer Campaign Details</div>
-                <div className="form-grid">
-                  <div className="field">
-                    <label htmlFor="cmp-name">Campaign Batch Name</label>
-                    <input id="cmp-name" className="input" type="text" value={name} onChange={(e) => setName(e.target.value)} required />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="cmp-project">Project Name</label>
-                    <input id="cmp-project" className="input" type="text" value={project} onChange={(e) => setProject(e.target.value)} required />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="cmp-subtitle">Project Snapshot Subtitle</label>
-                    <input
-                      id="cmp-subtitle"
-                      className="input"
-                      type="text"
-                      value={projectSubtitle}
-                      onChange={(e) => setProjectSubtitle(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="cmp-position">Internship / Job Position</label>
-                    <input id="cmp-position" className="input" type="text" value={position} onChange={(e) => setPosition(e.target.value)} required />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="cmp-duration">Duration</label>
-                    <input id="cmp-duration" className="input" type="text" value={duration} onChange={(e) => setDuration(e.target.value)} required />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="cmp-dates">Start – End Dates</label>
-                    <input id="cmp-dates" className="input" type="text" value={dates} onChange={(e) => setDates(e.target.value)} required />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="cmp-mode">Mode &amp; Working Hours</label>
-                    <input id="cmp-mode" className="input" type="text" value={modeHours} onChange={(e) => setModeHours(e.target.value)} required />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="cmp-reporting">Reporting To</label>
-                    <input
-                      id="cmp-reporting"
-                      className="input"
-                      type="text"
-                      value={reportingTo}
-                      onChange={(e) => setReportingTo(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="section-heading">2. Branding Assets (Optional)</div>
-                <div className="form-grid">
-                  <div
-                    className={`file-drop ${bannerDragActive ? 'file-drop-active' : ''}`}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setBannerDragActive(true);
-                    }}
-                    onDragLeave={() => setBannerDragActive(false)}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      setBannerDragActive(false);
-                      const dropped = e.dataTransfer.files?.[0] || null;
-                      handleBannerFileSelect(dropped);
-                    }}
-                  >
+                <form onSubmit={handleCreateCampaign}>
+                  <div className="section-heading">1. Offer campaign details</div>
+                  <div className="form-grid">
                     <div className="field">
-                      <label htmlFor="cmp-banner-file">Banner Image (Drag &amp; Drop or Choose File)</label>
+                      <label htmlFor="cmp-name">Campaign batch name</label>
                       <input
-                        ref={bannerInputRef}
-                        id="cmp-banner-file"
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp,image/gif"
-                        style={{ display: 'none' }}
-                        onChange={(e) => handleBannerFileSelect(e.target.files?.[0] || null)}
+                        id="cmp-name"
+                        className="input"
+                        type="text"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        required
                       />
-                      <div className="drop-button-row">
+                    </div>
+                    <div className="field">
+                      <label htmlFor="cmp-project">Project name</label>
+                      <input
+                        id="cmp-project"
+                        className="input"
+                        type="text"
+                        value={project}
+                        onChange={(e) => setProject(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="cmp-subtitle">Project snapshot subtitle</label>
+                      <input
+                        id="cmp-subtitle"
+                        className="input"
+                        type="text"
+                        value={projectSubtitle}
+                        onChange={(e) => setProjectSubtitle(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="cmp-position">Internship or job position</label>
+                      <input
+                        id="cmp-position"
+                        className="input"
+                        type="text"
+                        value={position}
+                        onChange={(e) => setPosition(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="cmp-duration">Duration</label>
+                      <input
+                        id="cmp-duration"
+                        className="input"
+                        type="text"
+                        value={duration}
+                        onChange={(e) => setDuration(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="cmp-dates">Start and end dates</label>
+                      <input
+                        id="cmp-dates"
+                        className="input"
+                        type="text"
+                        value={dates}
+                        onChange={(e) => setDates(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="cmp-mode">Mode and working hours</label>
+                      <input
+                        id="cmp-mode"
+                        className="input"
+                        type="text"
+                        value={modeHours}
+                        onChange={(e) => setModeHours(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="cmp-reporting">Reporting to</label>
+                      <input
+                        id="cmp-reporting"
+                        className="input"
+                        type="text"
+                        value={reportingTo}
+                        onChange={(e) => setReportingTo(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="section-heading">2. Branding assets (optional)</div>
+                  <div className="form-grid">
+                    <div
+                      className={`file-drop ${bannerDragActive ? 'file-drop-active' : ''}`}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setBannerDragActive(true);
+                      }}
+                      onDragLeave={() => setBannerDragActive(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setBannerDragActive(false);
+                        const dropped = e.dataTransfer.files?.[0] || null;
+                        handleBannerFileSelect(dropped);
+                      }}
+                    >
+                      <div className="field">
+                        <label htmlFor="cmp-banner-file">Banner image (drag and drop or choose file)</label>
+                        <input
+                          ref={bannerInputRef}
+                          id="cmp-banner-file"
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          style={{ display: 'none' }}
+                          onChange={(e) => handleBannerFileSelect(e.target.files?.[0] || null)}
+                        />
+                        <div className="drop-button-row">
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            onClick={() => bannerInputRef.current?.click()}
+                          >
+                            <UploadIcon size={16} />
+                            <span>Drop or choose banner image</span>
+                          </button>
+                          {bannerFile && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => {
+                                handleBannerFileSelect(null);
+                                if (bannerInputRef.current) bannerInputRef.current.value = '';
+                              }}
+                            >
+                              <CloseIcon size={14} />
+                              <span>Remove banner</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="file-meta caption-5">
+                        {bannerFile
+                          ? `Selected: ${bannerFile.name} (${Math.round(bannerFile.size / 1024)} KB), embedded inline on send.`
+                          : 'Optional: drop a .png or .jpg banner image (recommended width: 660px).'}
+                      </div>
+                      {bannerPreviewUrl && (
+                        <div className="banner-preview-box">
+                          <img src={bannerPreviewUrl} alt="Campaign email banner preview" className="banner-preview-img" />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="field-stack">
+                      <div className="field">
+                        <label htmlFor="cmp-banner">Banner image direct URL (optional)</label>
+                        <input
+                          id="cmp-banner"
+                          className="input"
+                          type="url"
+                          value={bannerUrl}
+                          onChange={(e) => setBannerUrl(e.target.value)}
+                          placeholder={
+                            bannerFile
+                              ? 'Using uploaded banner file'
+                              : 'https://.../banner.jpg'
+                          }
+                          disabled={Boolean(bannerFile)}
+                        />
+                      </div>
+                      <div className="field field-spaced">
+                        <label htmlFor="cmp-logo">Company logo URL (optional, defaults to Synergy Cloud logo)</label>
+                        <input
+                          id="cmp-logo"
+                          className="input"
+                          type="url"
+                          value={logoUrl}
+                          onChange={(e) => setLogoUrl(e.target.value)}
+                          placeholder="Leave blank to use built in Synergy Cloud logo"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="section-heading">3. Candidate spreadsheet</div>
+                  <div className="file-drop">
+                    <div className="field">
+                      <label htmlFor="cmp-sheet">Candidate spreadsheet (.xlsx, .xls, .csv, required)</label>
+                      <input
+                        id="cmp-sheet"
+                        className="input"
+                        type="file"
+                        accept=".xlsx,.xls,.csv"
+                        onChange={(e) => setSpreadsheetFile(e.target.files?.[0] || null)}
+                        required
+                      />
+                    </div>
+                    <div className="file-meta caption-5">
+                      {spreadsheetFile
+                        ? `Selected: ${spreadsheetFile.name}`
+                        : 'Required columns: Employee_ID, Name, Email. Generates each email and two page offer PDF.'}
+                    </div>
+                  </div>
+
+                  <div className="form-actions">
+                    <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('campaigns')}>
+                      Cancel
+                    </button>
+                    <button type="submit" className="btn btn-primary btn-md" disabled={busy}>
+                      {busy ? 'Generating PDFs and validating...' : 'Generate offer letters and preview'}
+                    </button>
+                  </div>
+                </form>
+              </section>
+            )}
+          </>
+        ) : (
+          <div>
+            <nav className="nav-bar" aria-label="Batch navigation">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  setSelectedCampaignId(null);
+                  setDetail(null);
+                  setPreviewData(null);
+                }}
+              >
+                <ArrowLeftIcon size={16} />
+                <span>Back to campaigns</span>
+              </button>
+
+              <div className="tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={detailTab === 'recipients'}
+                  className={`tab-btn ${detailTab === 'recipients' ? 'active' : ''}`}
+                  onClick={() => setDetailTab('recipients')}
+                >
+                  Recipients ({detail?.recipients.length ?? 0})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={detailTab === 'audit'}
+                  className={`tab-btn ${detailTab === 'audit' ? 'active' : ''}`}
+                  onClick={() => setDetailTab('audit')}
+                >
+                  Audit trail ({detail?.logs.length ?? 0})
+                </button>
+              </div>
+            </nav>
+
+            {!detail ? (
+              <section className="card batch-loading-card" role="status" aria-live="polite">
+                <span className="spinner-lg" aria-hidden="true" />
+                <span className="body-5">Loading batch details...</span>
+              </section>
+            ) : (
+              <>
+                <section className="card">
+                  <div className="card-header card-header-compact">
+                    <div>
+                      <div className="card-title-row">
+                        <h2 className="heading-6">{detail.campaign.name}</h2>
+                        <span className={statusBadgeClass(detail.campaign.status)}>
+                          {formatStatusLabel(detail.campaign.status)}
+                        </span>
+                      </div>
+                      <p className="card-desc body-6">
+                        {detail.campaign.project_subtitle} ({detail.campaign.dates})
+                      </p>
+                    </div>
+
+                    <div className="action-group">
+                      {(detail.campaign.status === 'VALIDATED' ||
+                        detail.campaign.status === 'PAUSED_PROVIDER_LIMIT') && (
                         <button
                           type="button"
-                          className="btn btn-secondary"
-                          onClick={() => bannerInputRef.current?.click()}
+                          className="btn btn-success btn-md"
+                          disabled={busy || !zoho?.connected}
+                          onClick={() => handleApproveAndSend(detail.campaign.id)}
                         >
-                          Drop or Choose Banner Image
+                          <PaperPlaneIcon size={16} />
+                          <span>Approve and send via Zoho Mail</span>
                         </button>
-                        {bannerFile && (
+                      )}
+                      {detail.recipients.some((r) => r.status === 'FAILED') && !detail.isProcessing && (
+                        <button
+                          type="button"
+                          className="btn btn-warning"
+                          disabled={busy}
+                          onClick={() => handleRetryFailed(detail.campaign.id)}
+                        >
+                          <RefreshIcon size={16} />
+                          <span>Retry failed only</span>
+                        </button>
+                      )}
+                      {!detail.isProcessing && (
+                        <button
+                          type="button"
+                          className="btn btn-danger"
+                          disabled={busy}
+                          onClick={() => handleDeleteCampaign(detail.campaign.id, detail.campaign.name)}
+                        >
+                          <TrashIcon size={16} />
+                          <span>Delete batch</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="stats-row">
+                    <div className="stat-box">
+                      <div className="stat-label caption-4">Total recipients</div>
+                      <div className="heading-5">{detail.recipients.length}</div>
+                    </div>
+                    <div className="stat-box">
+                      <div className="stat-label caption-4">Accepted by Zoho</div>
+                      <div className="heading-5 stat-value-ok">
+                        {detail.recipients.filter((r) => r.status === 'ACCEPTED_BY_ZOHO').length}
+                      </div>
+                    </div>
+                    <div className="stat-box">
+                      <div className="stat-label caption-4">Pending or queued</div>
+                      <div className="heading-5 stat-value-info">
+                        {
+                          detail.recipients.filter(
+                            (r) => r.status === 'PENDING' || r.status === 'QUEUED'
+                          ).length
+                        }
+                      </div>
+                    </div>
+                    <div className="stat-box">
+                      <div className="stat-label caption-4">Failed or needs review</div>
+                      <div className="heading-5 stat-value-err">
+                        {
+                          detail.recipients.filter(
+                            (r) => r.status === 'FAILED' || r.status === 'AMBIGUOUS'
+                          ).length
+                        }
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                {detailTab === 'recipients' ? (
+                  <>
+                    <section className="card">
+                      <div className="card-header">
+                        <div>
+                          <h3 className="heading-6">Generated emails and offer letter PDFs</h3>
+                          <p className="card-desc body-6">
+                            Select Preview on any candidate to verify their HTML email and personalized PDF before sending.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="table-wrap">
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>Employee ID</th>
+                              <th>Candidate</th>
+                              <th>Email</th>
+                              <th>Generated PDF</th>
+                              <th>Status</th>
+                              <th>Zoho ID or note</th>
+                              <th>Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {detail.recipients.map((r) => (
+                              <tr
+                                key={r.id}
+                                className={previewData?.recipient.id === r.id ? 'row-selected' : undefined}
+                              >
+                                <td>
+                                  <code>{r.employee_id}</code>
+                                </td>
+                                <td className="body-4">{r.name}</td>
+                                <td className="body-6">{r.email}</td>
+                                <td>
+                                  <code>{r.pdf_filename}</code>
+                                </td>
+                                <td>
+                                  <span className={statusBadgeClass(r.status)}>
+                                    {formatStatusLabel(r.status)}
+                                  </span>
+                                </td>
+                                <td className="caption-5 cell-muted">
+                                  {r.zoho_message_id || r.error_reason || 'Pending'}
+                                </td>
+                                <td>
+                                  <div className="action-group">
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary btn-sm"
+                                      onClick={() => handleInspectRecipient(detail.campaign.id, r.id)}
+                                    >
+                                      <EyeIcon size={14} />
+                                      <span>Preview</span>
+                                    </button>
+                                    {detail.campaign.approved_at && !detail.isProcessing && (
+                                      <button
+                                        type="button"
+                                        className={`btn btn-sm ${r.status === 'FAILED' ? 'btn-warning' : 'btn-secondary'}`}
+                                        disabled={busy || !zoho?.connected}
+                                        onClick={() => handleResendRecipient(detail.campaign.id, r)}
+                                      >
+                                        <PaperPlaneIcon size={14} />
+                                        <span>Resend</span>
+                                      </button>
+                                    )}
+                                    {!detail.isProcessing && (
+                                      <button
+                                        type="button"
+                                        className="btn btn-danger btn-sm"
+                                        disabled={busy}
+                                        onClick={() => handleRemoveRecipient(detail.campaign.id, r)}
+                                      >
+                                        <TrashIcon size={14} />
+                                        <span>Remove</span>
+                                      </button>
+                                    )}
+                                    {r.status === 'AMBIGUOUS' && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          className="btn btn-success btn-sm"
+                                          onClick={() =>
+                                            handleReconcile(detail.campaign.id, r.id, 'ACCEPTED_BY_ZOHO')
+                                          }
+                                        >
+                                          Mark sent
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="btn btn-warning btn-sm"
+                                          onClick={() =>
+                                            handleReconcile(detail.campaign.id, r.id, 'FAILED')
+                                          }
+                                        >
+                                          Mark failed
+                                        </button>
+                                      </>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+
+                    {previewData && (
+                      <section className="card">
+                        <div className="card-header">
+                          <div>
+                            <h3 className="heading-6">
+                              Side by side inspection: {previewData.recipient.name} (
+                              {previewData.recipient.employeeId})
+                            </h3>
+                            <p className="card-desc body-6">
+                              <strong>To:</strong> {previewData.recipient.email} |{' '}
+                              <strong>Subject:</strong> {previewData.subject} |{' '}
+                              <strong>PDF:</strong> <code>{previewData.recipient.pdfFilename}</code>
+                            </p>
+                          </div>
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
-                            onClick={() => {
-                              handleBannerFileSelect(null);
-                              if (bannerInputRef.current) bannerInputRef.current.value = '';
-                            }}
+                            onClick={() => setPreviewData(null)}
                           >
-                            Remove Banner
+                            <CloseIcon size={14} />
+                            <span>Close preview</span>
                           </button>
-                        )}
-                      </div>
-                    </div>
-                    <div className="file-meta">
-                      {bannerFile
-                        ? `Selected: ${bannerFile.name} (${Math.round(bannerFile.size / 1024)} KB) — embedded inline on send`
-                        : 'Optional: drop a .png or .jpg banner here (recommended width: 660px).'}
-                    </div>
-                    {bannerPreviewUrl && (
-                      <div className="banner-preview-box">
-                        <img src={bannerPreviewUrl} alt="Banner preview" className="banner-preview-img" />
-                      </div>
+                        </div>
+
+                        <div className="preview-split">
+                          <div>
+                            <span className="preview-pane-label caption-3">Generated HTML email</span>
+                            <iframe
+                              title="Email HTML Preview"
+                              className="preview-frame"
+                              srcDoc={previewData.html}
+                            />
+                          </div>
+                          <div>
+                            <span className="preview-pane-label caption-3">
+                              Generated offer letter PDF ({previewData.recipient.pdfFilename})
+                            </span>
+                            <iframe
+                              title="Offer Letter PDF Preview"
+                              className="preview-frame"
+                              src={getPrivatePdfUrl(detail.campaign.id, previewData.recipient.id)}
+                            />
+                          </div>
+                        </div>
+                      </section>
                     )}
-                  </div>
-
-                  <div className="field" style={{ justifyContent: 'space-between' }}>
-                    <div className="field">
-                      <label htmlFor="cmp-banner">Or Banner Image Direct URL (Optional)</label>
-                      <input
-                        id="cmp-banner"
-                        className="input"
-                        type="url"
-                        value={bannerUrl}
-                        onChange={(e) => setBannerUrl(e.target.value)}
-                        placeholder={
-                          bannerFile
-                            ? 'Using uploaded banner file'
-                            : 'https://.../banner.jpg (must be a direct image URL)'
-                        }
-                        disabled={Boolean(bannerFile)}
-                      />
-                    </div>
-                    <div className="field" style={{ marginTop: 12 }}>
-                      <label htmlFor="cmp-logo">Company Logo URL (Optional — defaults to built-in logo)</label>
-                      <input
-                        id="cmp-logo"
-                        className="input"
-                        type="url"
-                        value={logoUrl}
-                        onChange={(e) => setLogoUrl(e.target.value)}
-                        placeholder="Leave blank to use built-in Synergy Cloud logo"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="section-heading">3. Candidate Spreadsheet</div>
-                <div className="file-drop">
-                  <div className="field">
-                    <label htmlFor="cmp-sheet">Candidate Spreadsheet (.xlsx, .xls, .csv) — Required</label>
-                    <input
-                      id="cmp-sheet"
-                      className="input"
-                      type="file"
-                      accept=".xlsx,.xls,.csv"
-                      onChange={(e) => setSpreadsheetFile(e.target.files?.[0] || null)}
-                      required
-                    />
-                  </div>
-                  <div className="file-meta">
-                    {spreadsheetFile
-                      ? `Selected: ${spreadsheetFile.name}`
-                      : 'Required columns: Employee_ID, Name, Email. Predefined codebase templates will generate every email & 2-page PDF.'}
-                  </div>
-                </div>
-
-                <div className="form-actions">
-                  <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('campaigns')}>
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary" disabled={busy}>
-                    {busy ? 'Generating PDFs & Validating...' : 'Generate Offer Letters & Preview Batch'}
-                  </button>
-                </div>
-              </form>
-            </section>
-          )}
-        </>
-      ) : (
-        <div>
-          <div className="nav-bar">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => {
-                setSelectedCampaignId(null);
-                setDetail(null);
-                setPreviewData(null);
-              }}
-            >
-              ← Back to Campaigns
-            </button>
-
-            <div className="tabs" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={detailTab === 'recipients'}
-                className={`tab-btn ${detailTab === 'recipients' ? 'active' : ''}`}
-                onClick={() => setDetailTab('recipients')}
-              >
-                Recipients ({detail?.recipients.length ?? 0})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={detailTab === 'audit'}
-                className={`tab-btn ${detailTab === 'audit' ? 'active' : ''}`}
-                onClick={() => setDetailTab('audit')}
-              >
-                Audit Trail ({detail?.logs.length ?? 0})
-              </button>
-            </div>
-          </div>
-
-          {!detail ? (
-            <section className="card batch-loading-card" role="status" aria-live="polite">
-              <span className="spinner-lg" aria-hidden="true" />
-              <span>Loading batch details...</span>
-            </section>
-          ) : (
-            <>
-              <section className="card">
-                <div className="card-header" style={{ marginBottom: 16 }}>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                      <h2 className="card-title">{detail.campaign.name}</h2>
-                      <span className={statusBadgeClass(detail.campaign.status)}>{detail.campaign.status}</span>
-                    </div>
-                    <p className="card-desc">
-                      {detail.campaign.project_subtitle} • {detail.campaign.dates}
-                    </p>
-                  </div>
-
-                  <div className="action-group">
-                    {(detail.campaign.status === 'VALIDATED' ||
-                      detail.campaign.status === 'PAUSED_PROVIDER_LIMIT') && (
-                      <button
-                        type="button"
-                        className="btn btn-success"
-                        disabled={busy || !zoho?.connected}
-                        onClick={() => handleApproveAndSend(detail.campaign.id)}
-                      >
-                        Approve &amp; Send via Zoho Mail
-                      </button>
-                    )}
-                    {detail.recipients.some((r) => r.status === 'FAILED') && !detail.isProcessing && (
-                      <button
-                        type="button"
-                        className="btn btn-warning"
-                        disabled={busy}
-                        onClick={() => handleRetryFailed(detail.campaign.id)}
-                      >
-                        Retry Failed Only
-                      </button>
-                    )}
-                    {!detail.isProcessing && (
-                      <button
-                        type="button"
-                        className="btn btn-danger"
-                        disabled={busy}
-                        onClick={() => handleDeleteCampaign(detail.campaign.id, detail.campaign.name)}
-                      >
-                        Delete Batch
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="stats-row" style={{ marginBottom: 0 }}>
-                  <div className="stat-box">
-                    <div className="stat-label">Total Recipients</div>
-                    <div className="stat-value">{detail.recipients.length}</div>
-                  </div>
-                  <div className="stat-box">
-                    <div className="stat-label">Sent (Accepted)</div>
-                    <div className="stat-value" style={{ color: 'var(--success)' }}>
-                      {detail.recipients.filter((r) => r.status === 'ACCEPTED_BY_ZOHO').length}
-                    </div>
-                  </div>
-                  <div className="stat-box">
-                    <div className="stat-label">Pending / Queued</div>
-                    <div className="stat-value" style={{ color: 'var(--info)' }}>
-                      {detail.recipients.filter((r) => r.status === 'PENDING' || r.status === 'QUEUED').length}
-                    </div>
-                  </div>
-                  <div className="stat-box">
-                    <div className="stat-label">Failed / Ambiguous</div>
-                    <div className="stat-value" style={{ color: 'var(--danger)' }}>
-                      {detail.recipients.filter((r) => r.status === 'FAILED' || r.status === 'AMBIGUOUS').length}
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              {detailTab === 'recipients' ? (
-                <>
+                  </>
+                ) : (
                   <section className="card">
                     <div className="card-header">
                       <div>
-                        <h3 className="card-title">Generated Emails &amp; Offer Letter PDFs</h3>
-                        <p className="card-desc">
-                          Click Preview on any candidate to verify their generated HTML email and personalized PDF before sending.
+                        <h3 className="heading-6">Audit trail</h3>
+                        <p className="card-desc body-6">
+                          Chronological record of generation, HR approval, email delivery, and reconciliation events.
                         </p>
                       </div>
                     </div>
-
                     <div className="table-wrap">
                       <table>
                         <thead>
                           <tr>
-                            <th>Employee ID</th>
-                            <th>Candidate</th>
-                            <th>Email</th>
-                            <th>Generated PDF</th>
-                            <th>Status</th>
-                            <th>Zoho ID / Note</th>
-                            <th>Actions</th>
+                            <th>Time</th>
+                            <th>Action</th>
+                            <th>Actor</th>
+                            <th>Details</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {detail.recipients.map((r) => (
-                            <tr
-                              key={r.id}
-                              className={previewData?.recipient.id === r.id ? 'row-selected' : undefined}
-                            >
-                              <td>
-                                <code>{r.employee_id}</code>
+                          {detail.logs.map((log) => (
+                            <tr key={log.id}>
+                              <td className="caption-5 cell-nowrap">
+                                {new Date(log.created_at).toLocaleString()}
                               </td>
                               <td>
-                                <strong>{r.name}</strong>
+                                <code>{log.action}</code>
                               </td>
-                              <td>{r.email}</td>
-                              <td>
-                                <code>{r.pdf_filename}</code>
-                              </td>
-                              <td>
-                                <span className={statusBadgeClass(r.status)}>{r.status}</span>
-                              </td>
-                              <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                                {r.zoho_message_id || r.error_reason || '—'}
-                              </td>
-                              <td>
-                                <div className="action-group">
-                                  <button
-                                    type="button"
-                                    className="btn btn-secondary btn-sm"
-                                    onClick={() => handleInspectRecipient(detail.campaign.id, r.id)}
-                                  >
-                                    Preview
-                                  </button>
-                                  {detail.campaign.approved_at && !detail.isProcessing && (
-                                    <button
-                                      type="button"
-                                      className={`btn btn-sm ${r.status === 'FAILED' ? 'btn-warning' : 'btn-secondary'}`}
-                                      disabled={busy || !zoho?.connected}
-                                      onClick={() => handleResendRecipient(detail.campaign.id, r)}
-                                    >
-                                      Resend
-                                    </button>
-                                  )}
-                                  {!detail.isProcessing && (
-                                    <button
-                                      type="button"
-                                      className="btn btn-danger btn-sm"
-                                      disabled={busy}
-                                      onClick={() => handleRemoveRecipient(detail.campaign.id, r)}
-                                    >
-                                      Remove
-                                    </button>
-                                  )}
-                                  {r.status === 'AMBIGUOUS' && (
-                                    <>
-                                      <button
-                                        type="button"
-                                        className="btn btn-success btn-sm"
-                                        onClick={() => handleReconcile(detail.campaign.id, r.id, 'ACCEPTED_BY_ZOHO')}
-                                      >
-                                        Mark Sent
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="btn btn-warning btn-sm"
-                                        onClick={() => handleReconcile(detail.campaign.id, r.id, 'FAILED')}
-                                      >
-                                        Mark Failed
-                                      </button>
-                                    </>
-                                  )}
-                                </div>
-                              </td>
+                              <td className="body-6">{log.actor}</td>
+                              <td className="caption-5 cell-muted">{log.details_json}</td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
                     </div>
                   </section>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </main>
 
-                  {previewData && (
-                    <section className="card">
-                      <div className="card-header">
-                        <div>
-                          <h3 className="card-title">
-                            Side-by-Side Inspection: {previewData.recipient.name} ({previewData.recipient.employeeId})
-                          </h3>
-                          <p className="card-desc">
-                            <strong>To:</strong> {previewData.recipient.email} • <strong>Subject:</strong>{' '}
-                            {previewData.subject} • <strong>PDF:</strong> <code>{previewData.recipient.pdfFilename}</code>
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => setPreviewData(null)}
-                        >
-                          Close Preview
-                        </button>
-                      </div>
-
-                      <div className="preview-split">
-                        <div>
-                          <span className="preview-pane-label">Generated HTML Email</span>
-                          <iframe
-                            title="Email HTML Preview"
-                            className="preview-frame"
-                            srcDoc={previewData.html}
-                          />
-                        </div>
-                        <div>
-                          <span className="preview-pane-label">
-                            Generated Offer Letter PDF ({previewData.recipient.pdfFilename})
-                          </span>
-                          <iframe
-                            title="Offer Letter PDF Preview"
-                            className="preview-frame"
-                            src={getPrivatePdfUrl(detail.campaign.id, previewData.recipient.id)}
-                          />
-                        </div>
-                      </div>
-                    </section>
-                  )}
-                </>
-              ) : (
-                <section className="card">
-                  <div className="card-header">
-                    <div>
-                      <h3 className="card-title">Audit Trail</h3>
-                      <p className="card-desc">Immutable log of generation, approval, delivery, and reconciliation events.</p>
-                    </div>
-                  </div>
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Time</th>
-                          <th>Action</th>
-                          <th>Actor</th>
-                          <th>Details</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {detail.logs.map((log) => (
-                          <tr key={log.id}>
-                            <td style={{ whiteSpace: 'nowrap' }}>{new Date(log.created_at).toLocaleString()}</td>
-                            <td>
-                              <code>{log.action}</code>
-                            </td>
-                            <td>{log.actor}</td>
-                            <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{log.details_json}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-              )}
-            </>
-          )}
-        </div>
-      )}
+      <footer className="app-footer caption-5">
+        <span>Synergy Cloud AI Solutions Private Limited</span>
+        <span>Internal HR offer dispatch workspace</span>
+      </footer>
     </div>
   );
 }
