@@ -848,9 +848,10 @@ export function App() {
                 <button
                   type="submit"
                   className="btn btn-primary btn-md btn-full"
-                  disabled={loggingIn || !password}
+                  disabled={loggingIn}
                 >
-                  {loggingIn ? 'Signing in...' : 'Sign in to dashboard'}
+                  {loggingIn && <span className="spinner-sm" aria-hidden="true" />}
+                  <span>{loggingIn ? 'Signing in...' : 'Sign in to dashboard'}</span>
                 </button>
               </div>
             </form>
@@ -1493,7 +1494,12 @@ export function App() {
                       Cancel
                     </button>
                     <button type="submit" className="btn btn-primary btn-md" disabled={busy}>
-                      {busy ? 'Generating PDFs and validating...' : `Generate ${formatLetterType(letterType)}s and preview`}
+                      {busy && <span className="spinner-sm" aria-hidden="true" />}
+                      <span>
+                        {busy
+                          ? 'Generating PDFs and validating...'
+                          : `Generate ${formatLetterType(letterType)}s and preview`}
+                      </span>
                     </button>
                   </div>
                 </form>
@@ -1876,7 +1882,7 @@ export function App() {
                         disabled={employeeBusy}
                         onClick={() => void handleProvisionEmployeeTable()}
                       >
-                        <DatabaseIcon size={16} />
+                        {employeeBusy ? <span className="spinner-sm" aria-hidden="true" /> : <DatabaseIcon size={16} />}
                         <span>{employeeBusy ? 'Creating table...' : 'Provision production table'}</span>
                       </button>
                     )}
@@ -2057,7 +2063,8 @@ export function App() {
                         Cancel
                       </button>
                       <button type="submit" className="btn btn-primary" disabled={employeeBusy}>
-                        {employeeBusy ? 'Saving...' : 'Save employee to DynamoDB'}
+                        {employeeBusy && <span className="spinner-sm" aria-hidden="true" />}
+                        <span>{employeeBusy ? 'Saving...' : 'Save employee to DynamoDB'}</span>
                       </button>
                     </div>
                   </form>

@@ -135,18 +135,20 @@
   align-items: center;
   background: var(--surface-subtle);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 2px;
-  gap: 2px;
+  border-radius: var(--radius-md);
+  padding: var(--sp-25);
+  gap: var(--sp-25);
 }
 
 .theme-switch-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
+  justify-content: center;
+  gap: var(--sp-50);
+  min-height: 32px;
+  padding: var(--sp-50) var(--sp-100);
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-sans);
@@ -154,16 +156,18 @@
   line-height: 16px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 200ms var(--ease-base), color 200ms var(--ease-base);
+  transition: background-color var(--dur-fast) ease-in-out, color var(--dur-fast) ease-in-out,
+    border-color var(--dur-fast) ease-in-out;
 }
 
 .theme-switch-btn:hover {
   color: var(--text);
+  background: var(--surface-hover);
 }
 
 .theme-switch-btn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary);
 }
 
 .theme-switch-btn.active {
@@ -210,19 +214,20 @@
 
 .sidebar-item {
   width: 100%;
+  min-height: 44px;
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 12px;
+  gap: var(--sp-100);
+  padding: var(--sp-100);
   text-align: left;
   font-family: var(--font-sans);
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   color: var(--text-secondary);
   cursor: pointer;
-  transition: background-color 300ms var(--ease-base), border-color 300ms var(--ease-base),
-    color 300ms var(--ease-base), transform 500ms var(--ease-base);
+  transition: background-color var(--dur-fast) ease-in-out, border-color var(--dur-fast) ease-in-out,
+    color var(--dur-fast) ease-in-out;
 }
 
 .sidebar-item:hover {
@@ -230,13 +235,9 @@
   color: var(--text);
 }
 
-.sidebar-item:active {
-  transform: scale(0.98);
-}
-
 .sidebar-item:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary);
 }
 
 .sidebar-item.active {
@@ -325,19 +326,20 @@
 .tab-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  justify-content: center;
+  gap: var(--sp-75);
+  min-height: 36px;
+  padding: var(--sp-75) var(--sp-100);
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 20px;
   font-weight: 500;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: background-color 300ms var(--ease-base), color 300ms var(--ease-base),
-    transform 500ms var(--ease-base);
+  transition: background-color var(--dur-fast) ease-in-out, color var(--dur-fast) ease-in-out;
 }
 
 .tab-btn:hover {
@@ -345,13 +347,9 @@
   background: var(--surface-subtle);
 }
 
-.tab-btn:active {
-  transform: scale(0.98);
-}
-
 .tab-btn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary);
 }
 
 .tab-btn.active {
@@ -396,6 +394,7 @@
 
 .kpi-value {
   color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 
 .letter-type-grid {
@@ -639,57 +638,53 @@
   margin-top: 24px;
 }
 
-/* --- Buttons (8px vertical, 12px horizontal on main buttons; weighted curve) --- */
+/* --- Buttons (Design System Spec: Stable Hover, Token Spacing, Double Focus Ring) --- */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: var(--sp-75);
+  min-height: 40px;
+  padding: var(--sp-75) var(--sp-200);
   font-size: 14px;
   line-height: 20px;
   font-weight: 600;
   font-family: var(--font-sans);
   text-decoration: none;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px solid transparent;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 300ms var(--ease-base), border-color 300ms var(--ease-base),
-    color 300ms var(--ease-base), opacity 300ms var(--ease-base), transform 500ms var(--ease-base);
-}
-
-.btn:hover:not(:disabled) {
-  transform: translateY(-1px);
-}
-
-.btn:active:not(:disabled) {
-  transform: scale(0.98);
+  transition: background-color var(--dur-fast) ease-in-out, border-color var(--dur-fast) ease-in-out,
+    color var(--dur-fast) ease-in-out, opacity var(--dur-fast) ease-in-out,
+    box-shadow var(--dur-fast) ease-in-out;
 }
 
 .btn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary);
 }
 
 .btn:disabled {
-  opacity: 0.48;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
 .btn-md {
-  padding: 8px 16px;
-  font-size: 16px;
-  line-height: 24px;
+  min-height: 44px;
+  padding: var(--sp-100) var(--sp-300);
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
 }
 
 .btn-sm {
-  padding: 4px 12px;
+  min-height: 32px;
+  padding: var(--sp-50) var(--sp-100);
   font-size: 12px;
   line-height: 16px;
   font-weight: 600;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 .btn-full {
@@ -698,20 +693,29 @@
 
 .btn-primary {
   background: var(--primary);
+  border-color: var(--primary);
   color: var(--primary-ink);
 }
 
 .btn-primary:hover:not(:disabled) {
   background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+
+.btn-primary:active:not(:disabled) {
+  background: var(--primary-active);
+  border-color: var(--primary-active);
 }
 
 .btn-success {
   background: var(--success);
+  border-color: var(--success);
   color: var(--primary-ink);
 }
 
 .btn-success:hover:not(:disabled) {
   background: var(--success-hover);
+  border-color: var(--success-hover);
 }
 
 .btn-warning {
@@ -732,6 +736,8 @@
 
 .btn-danger:hover:not(:disabled) {
   background: var(--danger-hover);
+  border-color: var(--danger-hover);
+  color: var(--primary-ink);
 }
 
 .btn-secondary {
@@ -742,6 +748,7 @@
 
 .btn-secondary:hover:not(:disabled) {
   background: var(--surface-subtle);
+  border-color: var(--text-muted);
 }
 
 /* --- Badges & Inline Alerts --- */
@@ -1026,6 +1033,17 @@ tbody tr:hover {
   border-radius: 6px;
 }
 
+.spinner-sm {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  display: inline-block;
+  flex-shrink: 0;
+  animation: spin 700ms linear infinite;
+}
+
 .spinner-lg {
   width: 40px;
   height: 40px;
@@ -1134,6 +1152,11 @@ tbody tr:hover {
   .spinner-lg {
     animation: none;
     border-color: var(--primary);
+  }
+
+  .spinner-sm {
+    animation: none;
+    border-top-color: currentColor;
   }
 
   .btn,
