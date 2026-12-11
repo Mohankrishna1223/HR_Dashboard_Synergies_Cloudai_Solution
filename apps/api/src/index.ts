@@ -29,14 +29,28 @@ import {
 import { validateCampaignSpreadsheet } from './validator.js';
 import {
   buildOfferSubject,
+  DEFAULT_APPOINTMENT_EMAIL_TEMPLATE_HTML,
+  DEFAULT_APPOINTMENT_LETTER_TEMPLATE_HTML,
   DEFAULT_EMAIL_TEMPLATE_HTML,
   DEFAULT_OFFER_LETTER_TEMPLATE_HTML,
+  detectCampaignLetterType,
+  getTemplatesForLetterType,
+  type LetterType,
   renderOfferEmailHtml,
   renderOfferLetterHtml,
   resolveApiAssetPath,
   resolveBannerUrl,
   SUPPORTED_PLACEHOLDERS,
 } from './template.js';
+import {
+  deleteEmployeeFromDynamo,
+  describeEmployeeTable,
+  type EmployeeRecord,
+  ensureProductionEmployeeTable,
+  isDynamoConfigured,
+  listEmployeesFromDynamo,
+  upsertEmployeeInDynamo,
+} from './dynamodb.js';
 import { generateOfferPdfBuffers } from './pdf.js';
 import {
   buildZohoAuthUrl,
@@ -340,12 +354,17 @@ app.get('/api/templates/defaults', requireAdminAuth, (_req, res) => {
   res.json({
     emailTemplateHtml: DEFAULT_EMAIL_TEMPLATE_HTML,
     offerTemplateHtml: DEFAULT_OFFER_LETTER_TEMPLATE_HTML,
+    appointmentEmailTemplateHtml: DEFAULT_APPOINTMENT_EMAIL_TEMPLATE_HTML,
+    appointmentLetterTemplateHtml: DEFAULT_APPOINTMENT_LETTER_TEMPLATE_HTML,
     placeholders: SUPPORTED_PLACEHOLDERS,
   });
 });
 
 app.get('/api/campaigns', requireAdminAuth, async (_req, res) => {
-  const campaigns = await listCampaignsWithCounts();
+  const campaigns = (await listCampaignsWithCounts()).map((c) => ({
+    ...c,
+    letterType: detectCampaignLetterType(c.email_template_html, c.offer_template_html),
+  }));
   res.json({ campaigns });
 });
 
@@ -394,7 +413,9 @@ app.post(
       }
     }
 
-    const report = validateCampaignSpreadsheet(spreadsheetFile.buffer);
+    const letterType: LetterType =
+      body.letterType === 'appointment_letter' ? 'appointment_letter' : 'offer_letter';
+    const report = validateCampaignSpreadsheet(spreadsheetFile.buffer, letterType);
 
     if (!report.valid) {
       res.status(422).json({
@@ -404,8 +425,7 @@ app.post(
       return;
     }
 
-    const emailTemplateHtml = '';
-    const offerTemplateHtml = '';
+    const { emailTemplateHtml, offerTemplateHtml } = getTemplatesForLetterType(letterType);
     const logoUrl = body.logoUrl?.trim() || '';
     const bannerUrl = body.bannerUrl?.trim() || '';
     const campaignId = `cmp_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
@@ -426,6 +446,7 @@ app.post(
         logoUrl,
         bannerUrl,
         offerTemplateHtml,
+        letterType,
       });
       return {
         recId,
@@ -515,12 +536,14 @@ app.post(
     }
 
     await logAudit(campaignId, 'CAMPAIGN_GENERATED_AND_VALIDATED', 'hr-admin', {
+      letterType,
       totalRecipients: report.recipients.length,
       warnings: report.warnings,
     });
 
     res.status(201).json({
       campaignId,
+      letterType,
       validation: report,
     });
   }
@@ -535,7 +558,10 @@ app.get('/api/campaigns/:id', requireAdminAuth, async (req, res) => {
   }
 
   res.json({
-    campaign: detail.campaign,
+    campaign: {
+      ...detail.campaign,
+      letterType: detectCampaignLetterType(detail.campaign.email_template_html, detail.campaign.offer_template_html),
+    },
     recipients: detail.recipients.map((r) => ({
       id: r.id,
       employee_id: r.employee_id,
@@ -566,7 +592,8 @@ app.get('/api/campaigns/:id/recipients/:recipientId/preview', requireAdminAuth, 
     return;
   }
 
-  const subject = buildOfferSubject(campaign.project);
+  const letterType = detectCampaignLetterType(campaign.email_template_html, campaign.offer_template_html);
+  const subject = buildOfferSubject(campaign.project, letterType, campaign.position);
   const resolvedBanner = await resolveBannerUrl(campaign.banner_storage_path, campaign.banner_url);
   const html = renderOfferEmailHtml({
     candidateName: recipient.name,
@@ -582,6 +609,7 @@ app.get('/api/campaigns/:id/recipients/:recipientId/preview', requireAdminAuth, 
     logoUrl: campaign.logo_url,
     bannerUrl: resolvedBanner,
     emailTemplateHtml: campaign.email_template_html,
+    letterType,
   });
 
   res.json({
@@ -802,7 +830,8 @@ app.post('/api/campaigns/:id/recipients/:recipientId/resend', requireAdminAuth, 
     return;
   }
 
-  const subject = buildOfferSubject(campaign.project);
+  const letterType = detectCampaignLetterType(campaign.email_template_html, campaign.offer_template_html);
+  const subject = buildOfferSubject(campaign.project, letterType, campaign.position);
   const resolvedBanner = await resolveBannerUrl(campaign.banner_storage_path, campaign.banner_url);
   const htmlContent = renderOfferEmailHtml({
     candidateName: recipient.name,
@@ -818,6 +847,7 @@ app.post('/api/campaigns/:id/recipients/:recipientId/resend', requireAdminAuth, 
     logoUrl: campaign.logo_url,
     bannerUrl: resolvedBanner,
     emailTemplateHtml: campaign.email_template_html,
+    letterType,
   });
 
   try {
@@ -878,6 +908,204 @@ app.post('/api/campaigns/:id/recipients/:recipientId/resend', requireAdminAuth, 
 
     const statusCode = err instanceof ZohoRateLimitError ? 429 : 502;
     res.status(statusCode).json({ error: error.message });
+  }
+});
+
+// --- Production DynamoDB Employee Table & Directory ---
+app.get('/api/employees/table-status', requireAdminAuth, async (_req, res) => {
+  try {
+    const table = await describeEmployeeTable();
+    res.json({ table });
+  } catch (err) {
+    res.status(502).json({ error: `Failed to inspect DynamoDB table: ${(err as Error).message}` });
+  }
+});
+
+app.post('/api/employees/table/provision', requireAdminAuth, async (_req, res) => {
+  if (!isDynamoConfigured()) {
+    res.status(503).json({
+      error:
+        'AWS DynamoDB credentials are not configured. Set AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, and DYNAMODB_EMPLOYEES_TABLE in server environment variables.',
+    });
+    return;
+  }
+
+  try {
+    const table = await ensureProductionEmployeeTable();
+    await logAudit(null, 'DYNAMODB_EMPLOYEE_TABLE_PROVISIONED', 'hr-admin', {
+      tableName: table.tableName,
+      region: table.region,
+      tableStatus: table.tableStatus,
+    });
+    res.json({ ok: true, table });
+  } catch (err) {
+    res.status(502).json({ error: `DynamoDB table provisioning failed: ${(err as Error).message}` });
+  }
+});
+
+app.get('/api/employees', requireAdminAuth, async (req, res) => {
+  const search = typeof req.query.search === 'string' ? req.query.search : '';
+  try {
+    const table = await describeEmployeeTable();
+    if (!table.configured || !table.exists) {
+      res.json({ employees: [], table });
+      return;
+    }
+    const employees = await listEmployeesFromDynamo(search);
+    res.json({ employees, table });
+  } catch (err) {
+    res.status(502).json({ error: `Failed to load employees from DynamoDB: ${(err as Error).message}` });
+  }
+});
+
+app.post('/api/employees', requireAdminAuth, async (req, res) => {
+  if (!isDynamoConfigured()) {
+    res.status(503).json({
+      error:
+        'AWS DynamoDB credentials are not configured. Set AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, and DYNAMODB_EMPLOYEES_TABLE.',
+    });
+    return;
+  }
+
+  const body = (req.body || {}) as Partial<EmployeeRecord>;
+  const employeeId = (body.employee_id || '').trim();
+  const name = (body.name || '').trim();
+  const email = (body.email || '').trim().toLowerCase();
+  const designation = (body.designation || '').trim();
+
+  if (!employeeId || !name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !designation) {
+    res.status(400).json({
+      error: 'Employee ID, full name, valid email address, and designation are required.',
+    });
+    return;
+  }
+
+  const allowedTypes = ['Full-Time', 'Probation', 'Contract', 'Internship'] as const;
+  const employmentType = allowedTypes.includes(body.employment_type as (typeof allowedTypes)[number])
+    ? (body.employment_type as EmployeeRecord['employment_type'])
+    : 'Full-Time';
+
+  const allowedLetters = ['offer_letter', 'appointment_letter', 'none'] as const;
+  const letterType = allowedLetters.includes(body.letter_type as (typeof allowedLetters)[number])
+    ? (body.letter_type as EmployeeRecord['letter_type'])
+    : 'none';
+
+  const allowedStatuses = ['ACTIVE', 'OFFER_ISSUED', 'APPOINTED', 'INACTIVE'] as const;
+  const status = allowedStatuses.includes(body.status as (typeof allowedStatuses)[number])
+    ? (body.status as EmployeeRecord['status'])
+    : 'ACTIVE';
+
+  try {
+    const table = await describeEmployeeTable();
+    if (!table.exists) {
+      res.status(400).json({
+        error: `DynamoDB table "${table.tableName}" does not exist yet. Click Provision table first.`,
+      });
+      return;
+    }
+
+    const employee = await upsertEmployeeInDynamo({
+      employee_id: employeeId,
+      name,
+      email,
+      department: (body.department || 'Engineering').trim() || 'Engineering',
+      designation,
+      employment_type: employmentType,
+      letter_type: letterType,
+      joining_date: (body.joining_date || '').trim(),
+      compensation: (body.compensation || '').trim(),
+      work_location: (body.work_location || 'Hyderabad (Hybrid)').trim(),
+      reporting_to: (body.reporting_to || 'HR & Engineering').trim(),
+      status,
+      source_campaign_id: body.source_campaign_id || null,
+    });
+
+    await logAudit(null, 'EMPLOYEE_UPSERTED', 'hr-admin', {
+      employee_id: employee.employee_id,
+      email: employee.email,
+      letter_type: employee.letter_type,
+      status: employee.status,
+    });
+
+    res.status(201).json({ employee });
+  } catch (err) {
+    res.status(502).json({ error: `Failed to save employee in DynamoDB: ${(err as Error).message}` });
+  }
+});
+
+app.delete('/api/employees/:employeeId', requireAdminAuth, async (req, res) => {
+  if (!isDynamoConfigured()) {
+    res.status(503).json({ error: 'AWS DynamoDB credentials are not configured.' });
+    return;
+  }
+
+  const employeeId = String(req.params.employeeId || '').trim();
+  if (!employeeId) {
+    res.status(400).json({ error: 'Employee ID is required.' });
+    return;
+  }
+
+  try {
+    await deleteEmployeeFromDynamo(employeeId);
+    await logAudit(null, 'EMPLOYEE_DELETED', 'hr-admin', { employee_id: employeeId });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(502).json({ error: `Failed to delete employee from DynamoDB: ${(err as Error).message}` });
+  }
+});
+
+app.post('/api/employees/sync-campaign/:campaignId', requireAdminAuth, async (req, res) => {
+  if (!isDynamoConfigured()) {
+    res.status(503).json({
+      error:
+        'AWS DynamoDB credentials are not configured. Set AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, and DYNAMODB_EMPLOYEES_TABLE.',
+    });
+    return;
+  }
+
+  const campaignId = String(req.params.campaignId || '').trim();
+  const detail = await getCampaignDetail(campaignId);
+  if (!detail) {
+    res.status(404).json({ error: 'Campaign batch not found.' });
+    return;
+  }
+
+  try {
+    const table = await ensureProductionEmployeeTable();
+    const letterType = detectCampaignLetterType(
+      detail.campaign.email_template_html,
+      detail.campaign.offer_template_html
+    );
+    const employeeStatus: EmployeeRecord['status'] =
+      letterType === 'appointment_letter' ? 'APPOINTED' : 'OFFER_ISSUED';
+
+    for (const r of detail.recipients) {
+      await upsertEmployeeInDynamo({
+        employee_id: r.employee_id,
+        name: r.name,
+        email: r.email,
+        department: detail.campaign.project,
+        designation: detail.campaign.position,
+        employment_type: 'Full-Time',
+        letter_type: letterType,
+        joining_date: detail.campaign.dates,
+        compensation: detail.campaign.project_subtitle,
+        work_location: detail.campaign.mode_hours,
+        reporting_to: detail.campaign.reporting_to,
+        status: employeeStatus,
+        source_campaign_id: detail.campaign.id,
+      });
+    }
+
+    await logAudit(campaignId, 'EMPLOYEES_SYNCED_TO_DYNAMODB', 'hr-admin', {
+      tableName: table.tableName,
+      syncedCount: detail.recipients.length,
+      letterType,
+    });
+
+    res.json({ ok: true, syncedCount: detail.recipients.length, table });
+  } catch (err) {
+    res.status(502).json({ error: `Failed to sync batch to DynamoDB: ${(err as Error).message}` });
   }
 });
 

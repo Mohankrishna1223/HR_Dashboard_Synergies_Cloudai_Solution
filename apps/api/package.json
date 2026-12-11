@@ -5,9 +5,12 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "dynamodb:create-table": "tsx scripts/create-employees-table.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1189.0",
+    "@aws-sdk/lib-dynamodb": "^3.1189.0",
     "@sparticuz/chromium": "^158.0.0",
     "@supabase/supabase-js": "^2.119.2",
     "cors": "^2.8.6",

@@ -1,5 +1,7 @@
 import * as XLSX from 'xlsx';
 
+export type LetterType = 'offer_letter' | 'appointment_letter';
+
 export interface ValidatedRecipient {
   employeeId: string;
   name: string;
@@ -37,9 +39,12 @@ function toSafeSlug(value: string): string {
 }
 
 /**
- * Validates candidate rows from Excel/CSV and generates safe per-recipient PDF filenames.
+ * Validates candidate/employee rows from Excel/CSV and generates safe per-recipient PDF filenames.
  */
-export function validateCampaignSpreadsheet(spreadsheetBuffer: Buffer): CampaignValidationReport {
+export function validateCampaignSpreadsheet(
+  spreadsheetBuffer: Buffer,
+  letterType: LetterType = 'offer_letter'
+): CampaignValidationReport {
   const errors: string[] = [];
   const warnings: string[] = [];
   const recipients: ValidatedRecipient[] = [];
@@ -107,10 +112,11 @@ export function validateCampaignSpreadsheet(spreadsheetBuffer: Buffer): Campaign
     }
 
     if (employeeId && name && email) {
-      let baseFilename = `Offer_Letter_${toSafeSlug(employeeId)}_${toSafeSlug(name)}.pdf`;
+      const filePrefix = letterType === 'appointment_letter' ? 'Appointment_Letter' : 'Offer_Letter';
+      let baseFilename = `${filePrefix}_${toSafeSlug(employeeId)}_${toSafeSlug(name)}.pdf`;
       let counter = 2;
       while (seenFilenames.has(baseFilename)) {
-        baseFilename = `Offer_Letter_${toSafeSlug(employeeId)}_${toSafeSlug(name)}_${counter}.pdf`;
+        baseFilename = `${filePrefix}_${toSafeSlug(employeeId)}_${toSafeSlug(name)}_${counter}.pdf`;
         counter++;
       }
       seenFilenames.add(baseFilename);

@@ -301,3 +301,89 @@ export function ExternalLinkIcon({ size = 16, className }: IconProps) {
     </svg>
   );
 }
+
+export function SunIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 256 256"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <circle cx="128" cy="128" r="56" stroke="currentColor" strokeWidth="18" />
+      <path
+        d="M128 36V16M128 240v-20M63 63L49 49M207 207l-14-14M36 128H16M240 128h-20M63 193l-14 14M207 49l-14 14"
+        stroke="currentColor"
+        strokeWidth="18"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+export function MoonIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 256 256"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <path
+        d="M210.7 152.6A92 92 0 0 1 103.4 45.3a92 92 0 1 0 107.3 107.3Z"
+        stroke="currentColor"
+        strokeWidth="18"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function UsersIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 256 256"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <circle cx="88" cy="108" r="40" stroke="currentColor" strokeWidth="18" />
+      <path
+        d="M16 196a72 72 0 0 1 144 0M152 68a32 32 0 1 1 0 64M184 148a64 64 0 0 1 56 48"
+        stroke="currentColor"
+        strokeWidth="18"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function DatabaseIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 256 256"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <ellipse cx="128" cy="80" rx="88" ry="36" stroke="currentColor" strokeWidth="18" />
+      <path
+        d="M40 80v96c0 19.9 39.4 36 88 36s88-16.1 88-36V80M40 128c0 19.9 39.4 36 88 36s88-16.1 88-36"
+        stroke="currentColor"
+        strokeWidth="18"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

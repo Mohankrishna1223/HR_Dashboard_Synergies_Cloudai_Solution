@@ -5,20 +5,56 @@ import {
   ArrowLeftIcon,
   CheckCircleIcon,
   CloseIcon,
+  DatabaseIcon,
   ExternalLinkIcon,
   EyeIcon,
   EyeSlashIcon,
+  MoonIcon,
   PaperPlaneIcon,
   PlusIcon,
   RefreshIcon,
   ShieldCheckIcon,
   SignOutIcon,
+  SunIcon,
   TrashIcon,
   UploadIcon,
+  UsersIcon,
   WarningCircleIcon,
 } from './Icons';
 
 const APPROVER_DASHBOARD_URL = 'https://learn.synergycloudai.com/approvals';
+type LetterType = 'offer_letter' | 'appointment_letter';
+type ThemeMode = 'light' | 'dark';
+
+interface EmployeeRecord {
+  employee_id: string;
+  name: string;
+  email: string;
+  department: string;
+  designation: string;
+  employment_type: 'Full-Time' | 'Probation' | 'Contract' | 'Internship';
+  letter_type: 'offer_letter' | 'appointment_letter' | 'none';
+  joining_date: string;
+  compensation: string;
+  work_location: string;
+  reporting_to: string;
+  status: 'ACTIVE' | 'OFFER_ISSUED' | 'APPOINTED' | 'INACTIVE';
+  source_campaign_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface EmployeeTableStatus {
+  configured: boolean;
+  region: string;
+  tableName: string;
+  exists: boolean;
+  tableStatus: string;
+  itemCount: number;
+  billingMode: string;
+  partitionKey: string;
+  gsiName: string;
+}
 
 interface ZohoStatus {
   connected: boolean;
@@ -33,6 +69,7 @@ interface CampaignSummary {
   name: string;
   project: string;
   position: string;
+  letterType?: LetterType;
   status: string;
   total_recipients: number;
   sent_count: number;
@@ -63,6 +100,7 @@ interface CampaignDetail {
     dates: string;
     mode_hours: string;
     reporting_to: string;
+    letterType?: LetterType;
   };
   recipients: RecipientRecord[];
   logs: Array<{ id: number; action: string; actor: string; details_json: string; created_at: string }>;
@@ -93,13 +131,32 @@ function formatStatusLabel(status: string): string {
 }
 
 function statusBadgeClass(status: string): string {
-  if (status === 'COMPLETED' || status === 'ACCEPTED_BY_ZOHO') return 'badge badge-ok';
-  if (status === 'FAILED' || status === 'PAUSED_PROVIDER_LIMIT') return 'badge badge-err';
-  if (status === 'AMBIGUOUS') return 'badge badge-warn';
+  if (status === 'COMPLETED' || status === 'ACCEPTED_BY_ZOHO' || status === 'ACTIVE' || status === 'APPOINTED') {
+    return 'badge badge-ok';
+  }
+  if (status === 'FAILED' || status === 'PAUSED_PROVIDER_LIMIT' || status === 'INACTIVE') {
+    return 'badge badge-err';
+  }
+  if (status === 'AMBIGUOUS' || status === 'NOT_FOUND') {
+    return 'badge badge-warn';
+  }
   return 'badge badge-info';
 }
 
+function formatLetterType(letterType?: string): string {
+  if (letterType === 'appointment_letter') return 'Appointment Letter';
+  if (letterType === 'offer_letter') return 'Offer Letter';
+  return 'Not issued';
+}
+
 export function App() {
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    try {
+      return localStorage.getItem('synergy_hr_theme') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
   const [token, setToken] = useState<string | null>(() => getAuthToken());
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -109,7 +166,7 @@ export function App() {
   const [zoho, setZoho] = useState<ZohoStatus | null>(null);
   const [campaigns, setCampaigns] = useState<CampaignSummary[]>([]);
   const [dashboardLoading, setDashboardLoading] = useState<boolean>(() => Boolean(getAuthToken()));
-  const [activeService, setActiveService] = useState<'automation' | 'dashboard-access'>('automation');
+  const [activeService, setActiveService] = useState<'automation' | 'employees' | 'dashboard-access'>('automation');
   const [activeTab, setActiveTab] = useState<'campaigns' | 'create'>('campaigns');
   const [approvalsFrameKey, setApprovalsFrameKey] = useState(0);
   const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(null);
@@ -117,17 +174,16 @@ export function App() {
   const [detail, setDetail] = useState<CampaignDetail | null>(null);
   const [previewData, setPreviewData] = useState<PreviewData | null>(null);
 
-  // Campaign form defaults
-  const [name, setName] = useState('VoiceOps AI Weekly Offer Batch');
-  const [project, setProject] = useState('VoiceOps AI');
-  const [projectSubtitle, setProjectSubtitle] = useState(
-    'VoiceOps AI – Cloud, Full-Stack Engineering & Generative AI'
-  );
-  const [position, setPosition] = useState('AI Software Engineering Intern');
-  const [duration, setDuration] = useState('8 Weeks / 40 Working Days');
-  const [dates, setDates] = useState('15 December 2026 – 15 February 2027');
-  const [modeHours, setModeHours] = useState('On-site • 10:00 AM – 4:00 PM');
-  const [reportingTo, setReportingTo] = useState('Suresh, Technical Lead / Co-Founder');
+  // Offer & Appointment letter batch defaults
+  const [letterType, setLetterType] = useState<LetterType>('offer_letter');
+  const [name, setName] = useState('Engineering Q1 Offer Batch');
+  const [project, setProject] = useState('Cloud & AI Engineering');
+  const [projectSubtitle, setProjectSubtitle] = useState('INR 8,50,000 CTC per annum');
+  const [position, setPosition] = useState('Software Engineer');
+  const [duration, setDuration] = useState('6 Months Probation • 60 Days Notice');
+  const [dates, setDates] = useState('02 January 2027');
+  const [modeHours, setModeHours] = useState('Hyderabad (Hybrid) • 9:30 AM – 6:30 PM IST');
+  const [reportingTo, setReportingTo] = useState('VP – Engineering');
   const [logoUrl, setLogoUrl] = useState('');
   const [bannerUrl, setBannerUrl] = useState('');
   const [bannerFile, setBannerFile] = useState<File | null>(null);
@@ -135,6 +191,27 @@ export function App() {
   const [bannerDragActive, setBannerDragActive] = useState(false);
   const bannerInputRef = useRef<HTMLInputElement | null>(null);
   const [spreadsheetFile, setSpreadsheetFile] = useState<File | null>(null);
+
+  // Production DynamoDB Employee directory state
+  const [employeeTable, setEmployeeTable] = useState<EmployeeTableStatus | null>(null);
+  const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
+  const [employeesLoading, setEmployeesLoading] = useState(false);
+  const [employeeBusy, setEmployeeBusy] = useState(false);
+  const [employeeSearch, setEmployeeSearch] = useState('');
+  const [showEmployeeForm, setShowEmployeeForm] = useState(false);
+  const [syncCampaignId, setSyncCampaignId] = useState('');
+  const [empId, setEmpId] = useState('');
+  const [empName, setEmpName] = useState('');
+  const [empEmail, setEmpEmail] = useState('');
+  const [empDept, setEmpDept] = useState('Cloud & AI Engineering');
+  const [empDesignation, setEmpDesignation] = useState('Software Engineer');
+  const [empType, setEmpType] = useState<EmployeeRecord['employment_type']>('Full-Time');
+  const [empLetterType, setEmpLetterType] = useState<EmployeeRecord['letter_type']>('offer_letter');
+  const [empJoiningDate, setEmpJoiningDate] = useState('02 January 2027');
+  const [empCompensation, setEmpCompensation] = useState('INR 8,50,000 CTC per annum');
+  const [empLocation, setEmpLocation] = useState('Hyderabad (Hybrid)');
+  const [empReportingTo, setEmpReportingTo] = useState('VP – Engineering');
+  const [empStatus, setEmpStatus] = useState<EmployeeRecord['status']>('ACTIVE');
 
   const [busy, setBusy] = useState(false);
   const [bannerMsg, setBannerMsg] = useState<{ type: 'ok' | 'err' | 'warn'; text: string } | null>(() => {
@@ -157,14 +234,46 @@ export function App() {
     setBannerMsg({ type: 'err', text: typed.message || fallbackMessage || 'Request failed.' });
   }, []);
 
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('synergy_hr_theme', theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
+
+  const loadEmployees = useCallback(
+    async (searchText = '') => {
+      setEmployeesLoading(true);
+      try {
+        const query = searchText.trim() ? `?search=${encodeURIComponent(searchText.trim())}` : '';
+        const res = await apiFetch<{ employees: EmployeeRecord[]; table: EmployeeTableStatus }>(
+          `/employees${query}`
+        );
+        setEmployees(res.employees);
+        setEmployeeTable(res.table);
+      } catch (err) {
+        handleApiError(err);
+      } finally {
+        setEmployeesLoading(false);
+      }
+    },
+    [handleApiError]
+  );
+
   const refreshDashboard = useCallback(async () => {
     try {
-      const [zohoRes, cmpRes] = await Promise.all([
+      const [zohoRes, cmpRes, empTableRes] = await Promise.all([
         apiFetch<ZohoStatus>('/zoho/status'),
         apiFetch<{ campaigns: CampaignSummary[] }>('/campaigns'),
+        apiFetch<{ table: EmployeeTableStatus }>('/employees/table-status').catch(() => null),
       ]);
       setZoho(zohoRes);
       setCampaigns(cmpRes.campaigns);
+      if (empTableRes?.table) {
+        setEmployeeTable(empTableRes.table);
+      }
     } catch (err) {
       if ((err as Error & { status?: number }).status === 401) {
         setAuthToken(null);
@@ -191,13 +300,17 @@ export function App() {
 
     async function init() {
       try {
-        const [zohoRes, cmpRes] = await Promise.all([
+        const [zohoRes, cmpRes, empTableRes] = await Promise.all([
           apiFetch<ZohoStatus>('/zoho/status'),
           apiFetch<{ campaigns: CampaignSummary[] }>('/campaigns'),
+          apiFetch<{ table: EmployeeTableStatus }>('/employees/table-status').catch(() => null),
         ]);
         if (cancelled) return;
         setZoho(zohoRes);
         setCampaigns(cmpRes.campaigns);
+        if (empTableRes?.table) {
+          setEmployeeTable(empTableRes.table);
+        }
       } catch (err) {
         if (cancelled) return;
         if ((err as Error & { status?: number }).status === 401) {
@@ -364,6 +477,7 @@ export function App() {
     }
 
     const formData = new FormData();
+    formData.append('letterType', letterType);
     formData.append('name', name);
     formData.append('project', project);
     formData.append('projectSubtitle', projectSubtitle);
@@ -537,6 +651,137 @@ export function App() {
     }
   }
 
+  function handleSelectLetterType(nextType: LetterType) {
+    setLetterType(nextType);
+    if (nextType === 'appointment_letter' && name === 'Engineering Q1 Offer Batch') {
+      setName('Engineering Q1 Appointment Batch');
+    } else if (nextType === 'offer_letter' && name === 'Engineering Q1 Appointment Batch') {
+      setName('Engineering Q1 Offer Batch');
+    }
+  }
+
+  async function handleProvisionEmployeeTable() {
+    setBannerMsg(null);
+    setEmployeeBusy(true);
+    try {
+      const res = await apiFetch<{ ok: boolean; table: EmployeeTableStatus }>('/employees/table/provision', {
+        method: 'POST',
+      });
+      setEmployeeTable(res.table);
+      setBannerMsg({
+        type: 'ok',
+        text: `Production DynamoDB table "${res.table.tableName}" is active in ${res.table.region}.`,
+      });
+      await loadEmployees();
+    } catch (err) {
+      handleApiError(err);
+    } finally {
+      setEmployeeBusy(false);
+    }
+  }
+
+  async function handleSaveEmployee(e: React.FormEvent) {
+    e.preventDefault();
+    setBannerMsg(null);
+    setEmployeeBusy(true);
+    try {
+      await apiFetch('/employees', {
+        method: 'POST',
+        body: JSON.stringify({
+          employee_id: empId,
+          name: empName,
+          email: empEmail,
+          department: empDept,
+          designation: empDesignation,
+          employment_type: empType,
+          letter_type: empLetterType,
+          joining_date: empJoiningDate,
+          compensation: empCompensation,
+          work_location: empLocation,
+          reporting_to: empReportingTo,
+          status: empStatus,
+        }),
+      });
+      setBannerMsg({ type: 'ok', text: `Saved employee ${empId} (${empName}) to DynamoDB.` });
+      setEmpId('');
+      setEmpName('');
+      setEmpEmail('');
+      setShowEmployeeForm(false);
+      await loadEmployees();
+    } catch (err) {
+      handleApiError(err);
+    } finally {
+      setEmployeeBusy(false);
+    }
+  }
+
+  async function handleDeleteEmployee(employeeId: string, employeeName: string) {
+    if (!window.confirm(`Remove employee "${employeeName}" (${employeeId}) from DynamoDB?`)) {
+      return;
+    }
+    setEmployeeBusy(true);
+    try {
+      await apiFetch(`/employees/${encodeURIComponent(employeeId)}`, { method: 'DELETE' });
+      setBannerMsg({ type: 'ok', text: `Removed employee ${employeeId} from DynamoDB.` });
+      await loadEmployees();
+    } catch (err) {
+      handleApiError(err);
+    } finally {
+      setEmployeeBusy(false);
+    }
+  }
+
+  async function handleSyncCampaignToDynamo(campaignId: string) {
+    if (!campaignId) return;
+    setBannerMsg(null);
+    setEmployeeBusy(true);
+    try {
+      const res = await apiFetch<{ ok: boolean; syncedCount: number; table: EmployeeTableStatus }>(
+        `/employees/sync-campaign/${encodeURIComponent(campaignId)}`,
+        { method: 'POST' }
+      );
+      setEmployeeTable(res.table);
+      setBannerMsg({
+        type: 'ok',
+        text: `Synced ${res.syncedCount} employee(s) into DynamoDB table "${res.table.tableName}".`,
+      });
+      if (activeService === 'employees') {
+        await loadEmployees();
+      }
+    } catch (err) {
+      handleApiError(err);
+    } finally {
+      setEmployeeBusy(false);
+    }
+  }
+
+  function renderThemeSwitch() {
+    return (
+      <div className="theme-switch" role="group" aria-label="Theme mode">
+        <button
+          type="button"
+          className={`theme-switch-btn ${theme === 'light' ? 'active' : ''}`}
+          aria-pressed={theme === 'light'}
+          onClick={() => setTheme('light')}
+          title="Day (Light) theme"
+        >
+          <SunIcon size={14} />
+          <span>Day</span>
+        </button>
+        <button
+          type="button"
+          className={`theme-switch-btn ${theme === 'dark' ? 'active' : ''}`}
+          aria-pressed={theme === 'dark'}
+          onClick={() => setTheme('dark')}
+          title="Night (Dark) theme"
+        >
+          <MoonIcon size={14} />
+          <span>Night</span>
+        </button>
+      </div>
+    );
+  }
+
   if (!token) {
     return (
       <>
@@ -545,21 +790,24 @@ export function App() {
         </a>
         <main id="main-content" className="login-page">
           <section className="login-card" aria-labelledby="login-heading">
-            <div className="login-brand">
-              <img
-                src={`${API_BASE}/assets/logo.png`}
-                alt="Synergy Cloud AI Solutions company logo"
-                className="brand-logo-lg"
-              />
-              <div>
-                <div className="login-eyebrow caption-3">Synergy Cloud AI Solutions</div>
-                <h1 id="login-heading" className="heading-5">
-                  HR Offer Portal
-                </h1>
+            <div className="login-header-row">
+              <div className="login-brand">
+                <img
+                  src={`${API_BASE}/assets/logo.png`}
+                  alt="Synergy Cloud AI Solutions company logo"
+                  className="brand-logo-lg"
+                />
+                <div>
+                  <div className="login-eyebrow caption-3">Synergy Cloud AI Solutions</div>
+                  <h1 id="login-heading" className="heading-5">
+                    HR Executive Portal
+                  </h1>
+                </div>
               </div>
+              {renderThemeSwitch()}
             </div>
             <p className="login-subtitle body-6">
-              Sign in as HR administrator to prepare, review, and dispatch offer campaigns.
+              Sign in as HR administrator to manage Offer &amp; Appointment letters, Employees, and Dashboard Access.
             </p>
 
             {authError && (
@@ -630,13 +878,14 @@ export function App() {
             className="brand-logo-sm"
           />
           <div>
-            <h1 className="heading-6">Synergy HR Dashboard</h1>
+            <h1 className="heading-6">Synergy HR Executive Portal</h1>
             <div className="brand-sub caption-5">
-              Offer letter automation service and approver dashboard access
+              Offer &amp; appointment automation, DynamoDB employee directory, and approver access
             </div>
           </div>
         </div>
         <div className="topbar-actions">
+          {renderThemeSwitch()}
           {dashboardLoading && !zoho ? (
             <span className="skeleton skeleton-pill" aria-label="Loading Zoho connection status" />
           ) : zoho?.connected ? (
@@ -690,8 +939,23 @@ export function App() {
             >
               <PaperPlaneIcon size={18} className="sidebar-item-icon" />
               <span className="sidebar-item-text">
-                <span className="sidebar-item-title">Offer automation</span>
-                <span className="sidebar-item-sub">Email batches &amp; offer PDFs</span>
+                <span className="sidebar-item-title">Offer &amp; Appointment</span>
+                <span className="sidebar-item-sub">Letter batches &amp; emails</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              className={`sidebar-item ${activeService === 'employees' ? 'active' : ''}`}
+              aria-current={activeService === 'employees' ? 'page' : undefined}
+              onClick={() => {
+                setActiveService('employees');
+                void loadEmployees();
+              }}
+            >
+              <UsersIcon size={18} className="sidebar-item-icon" />
+              <span className="sidebar-item-text">
+                <span className="sidebar-item-title">Employees</span>
+                <span className="sidebar-item-sub">Production DynamoDB table</span>
               </span>
             </button>
             <button
@@ -718,6 +982,14 @@ export function App() {
               </span>
             </div>
             <div className="sidebar-meta-row">
+              <span className="caption-5">DynamoDB Table</span>
+              <span className="caption-4 sidebar-meta-value">
+                {employeeTable
+                  ? `${employeeTable.tableName} (${employeeTable.tableStatus})`
+                  : 'Checking...'}
+              </span>
+            </div>
+            <div className="sidebar-meta-row">
               <span className="caption-5">Approver portal</span>
               <span className="caption-4 sidebar-meta-value">learn.synergycloudai.com/approvals</span>
             </div>
@@ -725,61 +997,86 @@ export function App() {
         </aside>
 
         <main id="main-content" className="workspace-main">
+          {bannerMsg && (
+            <div
+              className={`alert ${
+                bannerMsg.type === 'ok' ? 'alert-ok' : bannerMsg.type === 'warn' ? 'alert-warn' : 'alert-err'
+              }`}
+              role={bannerMsg.type === 'err' ? 'alert' : 'status'}
+            >
+              {bannerMsg.type === 'ok' ? <CheckCircleIcon size={16} /> : <WarningCircleIcon size={16} />}
+              <div className="alert-body">{bannerMsg.text}</div>
+            </div>
+          )}
+
           {activeService === 'automation' ? (
             <>
-        {zoho?.connected && zoho.smtpConfigured === false && (
-          <div className="alert alert-warn" role="status">
-            <WarningCircleIcon size={16} />
-            <div className="alert-body">
-              <strong>Inline email images:</strong> Configure <code>ZOHO_SMTP_PASSWORD</code> in server
-              environment variables so company logos and banner images render inside Gmail and Outlook.
-            </div>
-          </div>
-        )}
+              {zoho?.connected && zoho.smtpConfigured === false && (
+                <div className="alert alert-warn" role="status">
+                  <WarningCircleIcon size={16} />
+                  <div className="alert-body">
+                    <strong>Inline email images:</strong> Configure <code>ZOHO_SMTP_PASSWORD</code> in server
+                    environment variables so company logos and banner images render inside Gmail and Outlook.
+                  </div>
+                </div>
+              )}
 
-        {bannerMsg && (
-          <div
-            className={`alert ${
-              bannerMsg.type === 'ok' ? 'alert-ok' : bannerMsg.type === 'warn' ? 'alert-warn' : 'alert-err'
-            }`}
-            role={bannerMsg.type === 'err' ? 'alert' : 'status'}
-          >
-            {bannerMsg.type === 'ok' ? <CheckCircleIcon size={16} /> : <WarningCircleIcon size={16} />}
-            <div className="alert-body">{bannerMsg.text}</div>
-          </div>
-        )}
+              {validationErrors.length > 0 && (
+                <div className="alert alert-err" role="alert">
+                  <WarningCircleIcon size={16} />
+                  <div className="alert-body">
+                    <strong>Validation errors found in uploaded spreadsheet</strong>
+                    <ul>
+                      {validationErrors.map((errText, idx) => (
+                        <li key={idx}>{errText}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              )}
 
-        {validationErrors.length > 0 && (
-          <div className="alert alert-err" role="alert">
-            <WarningCircleIcon size={16} />
-            <div className="alert-body">
-              <strong>Validation errors found in uploaded spreadsheet</strong>
-              <ul>
-                {validationErrors.map((errText, idx) => (
-                  <li key={idx}>{errText}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        )}
-
-        {validationWarnings.length > 0 && (
-          <div className="alert alert-warn" role="status">
-            <WarningCircleIcon size={16} />
-            <div className="alert-body">
-              <strong>Validation warnings</strong>
-              <ul>
-                {validationWarnings.map((warnText, idx) => (
-                  <li key={idx}>{warnText}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        )}
+              {validationWarnings.length > 0 && (
+                <div className="alert alert-warn" role="status">
+                  <WarningCircleIcon size={16} />
+                  <div className="alert-body">
+                    <strong>Validation warnings</strong>
+                    <ul>
+                      {validationWarnings.map((warnText, idx) => (
+                        <li key={idx}>{warnText}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              )}
 
         {!selectedCampaignId ? (
           <>
-            <nav className="nav-bar" aria-label="Offer automation views">
+            <section className="kpi-strip" aria-label="Automation summary">
+              <div className="kpi-card">
+                <div className="kpi-label caption-4">Total letter batches</div>
+                <div className="kpi-value heading-5">{campaigns.length}</div>
+              </div>
+              <div className="kpi-card kpi-accent">
+                <div className="kpi-label caption-4">Letters generated</div>
+                <div className="kpi-value heading-5">
+                  {campaigns.reduce((sum, c) => sum + c.total_recipients, 0)}
+                </div>
+              </div>
+              <div className="kpi-card kpi-success">
+                <div className="kpi-label caption-4">Delivered via Zoho</div>
+                <div className="kpi-value heading-5 stat-value-ok">
+                  {campaigns.reduce((sum, c) => sum + c.sent_count, 0)}
+                </div>
+              </div>
+              <div className="kpi-card kpi-warn">
+                <div className="kpi-label caption-4">Pending or attention</div>
+                <div className="kpi-value heading-5">
+                  {campaigns.reduce((sum, c) => sum + c.pending_count + c.failed_count + c.ambiguous_count, 0)}
+                </div>
+              </div>
+            </section>
+
+            <nav className="nav-bar" aria-label="Offer and appointment automation views">
               <div className="tabs" role="tablist">
                 <button
                   type="button"
@@ -788,7 +1085,7 @@ export function App() {
                   className={`tab-btn ${activeTab === 'campaigns' ? 'active' : ''}`}
                   onClick={() => setActiveTab('campaigns')}
                 >
-                  Campaigns ({campaigns.length})
+                  Letter batches ({campaigns.length})
                 </button>
                 <button
                   type="button"
@@ -798,7 +1095,7 @@ export function App() {
                   onClick={() => setActiveTab('create')}
                 >
                   <PlusIcon size={14} />
-                  <span>New campaign</span>
+                  <span>New letter batch</span>
                 </button>
               </div>
             </nav>
@@ -807,9 +1104,9 @@ export function App() {
               <section className="card">
                 <div className="card-header">
                   <div>
-                    <h2 className="heading-6">Campaign batches</h2>
+                    <h2 className="heading-6">Offer &amp; Appointment batches</h2>
                     <p className="card-desc body-6">
-                      Inspect generated batches, preview candidate emails and PDFs, and track delivery status.
+                      Inspect generated batches, preview personalized Offer &amp; Appointment PDFs, and track Zoho delivery.
                     </p>
                   </div>
                   <button
@@ -818,7 +1115,7 @@ export function App() {
                     onClick={() => setActiveTab('create')}
                   >
                     <PlusIcon size={16} />
-                    <span>New campaign</span>
+                    <span>New letter batch</span>
                   </button>
                 </div>
 
@@ -828,7 +1125,8 @@ export function App() {
                       <thead>
                         <tr>
                           <th>Batch name</th>
-                          <th>Project</th>
+                          <th>Letter type</th>
+                          <th>Department</th>
                           <th>Status</th>
                           <th>Progress</th>
                           <th>Created</th>
@@ -840,6 +1138,9 @@ export function App() {
                           <tr key={row}>
                             <td>
                               <span className="skeleton skeleton-cell" style={{ width: '80%' }} />
+                            </td>
+                            <td>
+                              <span className="skeleton skeleton-badge" />
                             </td>
                             <td>
                               <span className="skeleton skeleton-cell" style={{ width: '64%' }} />
@@ -863,9 +1164,9 @@ export function App() {
                   </div>
                 ) : campaigns.length === 0 ? (
                   <div className="empty-state">
-                    <h3 className="heading-6 empty-state-title">No campaigns created yet</h3>
+                    <h3 className="heading-6 empty-state-title">No letter batches created yet</h3>
                     <p className="body-6 empty-state-desc">
-                      Upload a candidate spreadsheet to generate individualized offer PDFs and email previews.
+                      Upload an employee spreadsheet to generate Offer Letters or Appointment Letters and email previews.
                     </p>
                     <button
                       type="button"
@@ -873,7 +1174,7 @@ export function App() {
                       onClick={() => setActiveTab('create')}
                     >
                       <PlusIcon size={16} />
-                      <span>Create your first campaign</span>
+                      <span>Create your first batch</span>
                     </button>
                   </div>
                 ) : (
@@ -882,7 +1183,8 @@ export function App() {
                       <thead>
                         <tr>
                           <th>Batch name</th>
-                          <th>Project</th>
+                          <th>Letter type</th>
+                          <th>Department</th>
                           <th>Status</th>
                           <th>Progress</th>
                           <th>Created</th>
@@ -893,6 +1195,9 @@ export function App() {
                         {campaigns.map((c) => (
                           <tr key={c.id}>
                             <td className="body-4">{c.name}</td>
+                            <td>
+                              <span className="badge badge-info">{formatLetterType(c.letterType)}</span>
+                            </td>
                             <td className="body-6">{c.project}</td>
                             <td>
                               <span className={statusBadgeClass(c.status)}>{formatStatusLabel(c.status)}</span>
@@ -941,19 +1246,47 @@ export function App() {
               <section className="card">
                 <div className="card-header">
                   <div>
-                    <h2 className="heading-6">Create offer campaign</h2>
+                    <h2 className="heading-6">Create Offer or Appointment Letter batch</h2>
                     <p className="card-desc body-6">
-                      Upload your candidate spreadsheet with columns <code>Employee_ID</code>,{' '}
-                      <code>Name</code>, and <code>Email</code> to generate personalized emails and offer PDFs.
+                      Choose a document type and upload your spreadsheet (<code>Employee_ID</code>,{' '}
+                      <code>Name</code>, <code>Email</code>) to generate executive PDFs and email previews.
                     </p>
                   </div>
                 </div>
 
                 <form onSubmit={handleCreateCampaign}>
-                  <div className="section-heading">1. Offer campaign details</div>
+                  <div className="section-heading">1. Letter type</div>
+                  <div className="letter-type-grid" role="radiogroup" aria-label="Select letter type">
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={letterType === 'offer_letter'}
+                      className={`letter-type-card ${letterType === 'offer_letter' ? 'active' : ''}`}
+                      onClick={() => handleSelectLetterType('offer_letter')}
+                    >
+                      <span className="letter-type-title">Offer Letter</span>
+                      <span className="letter-type-desc">
+                        Formal Offer of Employment with CTC, joining schedule, probation, and acceptance block.
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={letterType === 'appointment_letter'}
+                      className={`letter-type-card ${letterType === 'appointment_letter' ? 'active' : ''}`}
+                      onClick={() => handleSelectLetterType('appointment_letter')}
+                    >
+                      <span className="letter-type-title">Appointment Letter</span>
+                      <span className="letter-type-desc">
+                        Official Letter of Appointment covering service rules, remuneration, NDA/IP, and jurisdiction.
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="section-heading">2. Employment &amp; letter details</div>
                   <div className="form-grid">
                     <div className="field">
-                      <label htmlFor="cmp-name">Campaign batch name</label>
+                      <label htmlFor="cmp-name">Batch name</label>
                       <input
                         id="cmp-name"
                         className="input"
@@ -964,7 +1297,7 @@ export function App() {
                       />
                     </div>
                     <div className="field">
-                      <label htmlFor="cmp-project">Project name</label>
+                      <label htmlFor="cmp-project">Department / Business Unit</label>
                       <input
                         id="cmp-project"
                         className="input"
@@ -975,7 +1308,7 @@ export function App() {
                       />
                     </div>
                     <div className="field">
-                      <label htmlFor="cmp-subtitle">Project snapshot subtitle</label>
+                      <label htmlFor="cmp-subtitle">Annual Compensation (CTC)</label>
                       <input
                         id="cmp-subtitle"
                         className="input"
@@ -986,7 +1319,7 @@ export function App() {
                       />
                     </div>
                     <div className="field">
-                      <label htmlFor="cmp-position">Internship or job position</label>
+                      <label htmlFor="cmp-position">Designation / Role</label>
                       <input
                         id="cmp-position"
                         className="input"
@@ -997,7 +1330,7 @@ export function App() {
                       />
                     </div>
                     <div className="field">
-                      <label htmlFor="cmp-duration">Duration</label>
+                      <label htmlFor="cmp-duration">Probation &amp; notice terms</label>
                       <input
                         id="cmp-duration"
                         className="input"
@@ -1008,7 +1341,7 @@ export function App() {
                       />
                     </div>
                     <div className="field">
-                      <label htmlFor="cmp-dates">Start and end dates</label>
+                      <label htmlFor="cmp-dates">Joining / Effective date</label>
                       <input
                         id="cmp-dates"
                         className="input"
@@ -1019,7 +1352,7 @@ export function App() {
                       />
                     </div>
                     <div className="field">
-                      <label htmlFor="cmp-mode">Mode and working hours</label>
+                      <label htmlFor="cmp-mode">Work location &amp; hours</label>
                       <input
                         id="cmp-mode"
                         className="input"
@@ -1030,7 +1363,7 @@ export function App() {
                       />
                     </div>
                     <div className="field">
-                      <label htmlFor="cmp-reporting">Reporting to</label>
+                      <label htmlFor="cmp-reporting">Reporting manager</label>
                       <input
                         id="cmp-reporting"
                         className="input"
@@ -1042,7 +1375,7 @@ export function App() {
                     </div>
                   </div>
 
-                  <div className="section-heading">2. Branding assets (optional)</div>
+                  <div className="section-heading">3. Branding assets (optional)</div>
                   <div className="form-grid">
                     <div
                       className={`file-drop ${bannerDragActive ? 'file-drop-active' : ''}`}
@@ -1135,10 +1468,10 @@ export function App() {
                     </div>
                   </div>
 
-                  <div className="section-heading">3. Candidate spreadsheet</div>
+                  <div className="section-heading">4. Employee spreadsheet</div>
                   <div className="file-drop">
                     <div className="field">
-                      <label htmlFor="cmp-sheet">Candidate spreadsheet (.xlsx, .xls, .csv, required)</label>
+                      <label htmlFor="cmp-sheet">Employee spreadsheet (.xlsx, .xls, .csv, required)</label>
                       <input
                         id="cmp-sheet"
                         className="input"
@@ -1151,7 +1484,7 @@ export function App() {
                     <div className="file-meta caption-5">
                       {spreadsheetFile
                         ? `Selected: ${spreadsheetFile.name}`
-                        : 'Required columns: Employee_ID, Name, Email. Generates each email and two page offer PDF.'}
+                        : `Required columns: Employee_ID, Name, Email. Generates each email and 2-page ${formatLetterType(letterType)} PDF.`}
                     </div>
                   </div>
 
@@ -1160,7 +1493,7 @@ export function App() {
                       Cancel
                     </button>
                     <button type="submit" className="btn btn-primary btn-md" disabled={busy}>
-                      {busy ? 'Generating PDFs and validating...' : 'Generate offer letters and preview'}
+                      {busy ? 'Generating PDFs and validating...' : `Generate ${formatLetterType(letterType)}s and preview`}
                     </button>
                   </div>
                 </form>
@@ -1217,16 +1550,26 @@ export function App() {
                     <div>
                       <div className="card-title-row">
                         <h2 className="heading-6">{detail.campaign.name}</h2>
+                        <span className="badge badge-info">{formatLetterType(detail.campaign.letterType)}</span>
                         <span className={statusBadgeClass(detail.campaign.status)}>
                           {formatStatusLabel(detail.campaign.status)}
                         </span>
                       </div>
                       <p className="card-desc body-6">
-                        {detail.campaign.project_subtitle} ({detail.campaign.dates})
+                        {detail.campaign.position} — {detail.campaign.project} ({detail.campaign.dates})
                       </p>
                     </div>
 
                     <div className="action-group">
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={employeeBusy}
+                        onClick={() => void handleSyncCampaignToDynamo(detail.campaign.id)}
+                      >
+                        <DatabaseIcon size={16} />
+                        <span>{employeeBusy ? 'Syncing...' : 'Sync to DynamoDB'}</span>
+                      </button>
                       {(detail.campaign.status === 'VALIDATED' ||
                         detail.campaign.status === 'PAUSED_PROVIDER_LIMIT') && (
                         <button
@@ -1497,6 +1840,338 @@ export function App() {
             )}
           </div>
         )}
+            </>
+          ) : activeService === 'employees' ? (
+            <>
+              <section className="card">
+                <div className="card-header">
+                  <div>
+                    <div className="card-title-row">
+                      <h2 className="heading-6">Employee directory (AWS DynamoDB)</h2>
+                      <span className={statusBadgeClass(employeeTable?.tableStatus || 'UNKNOWN')}>
+                        {employeeTable?.tableStatus || 'CHECKING'}
+                      </span>
+                    </div>
+                    <p className="card-desc body-6">
+                      Production employee master table{' '}
+                      <code>{employeeTable?.tableName || 'synergy_hr_employees'}</code> in{' '}
+                      <code>{employeeTable?.region || 'ap-south-1'}</code> (Partition key:{' '}
+                      <code>employee_id</code>, GSI: <code>email-index</code>).
+                    </p>
+                  </div>
+                  <div className="action-group">
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={employeesLoading || employeeBusy}
+                      onClick={() => void loadEmployees(employeeSearch)}
+                    >
+                      <RefreshIcon size={16} />
+                      <span>Refresh</span>
+                    </button>
+                    {!employeeTable?.exists && (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={employeeBusy}
+                        onClick={() => void handleProvisionEmployeeTable()}
+                      >
+                        <DatabaseIcon size={16} />
+                        <span>{employeeBusy ? 'Creating table...' : 'Provision production table'}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={employeeBusy || !employeeTable?.exists}
+                      onClick={() => setShowEmployeeForm((prev) => !prev)}
+                    >
+                      <PlusIcon size={16} />
+                      <span>{showEmployeeForm ? 'Close form' : 'Add employee'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {employeeTable && !employeeTable.configured && (
+                  <div className="alert alert-warn" role="status">
+                    <WarningCircleIcon size={16} />
+                    <div className="alert-body">
+                      <strong>AWS DynamoDB not configured:</strong> Set{' '}
+                      <code>AWS_REGION</code>, <code>AWS_ACCESS_KEY_ID</code>,{' '}
+                      <code>AWS_SECRET_ACCESS_KEY</code>, and <code>DYNAMODB_EMPLOYEES_TABLE</code> in
+                      your server environment variables to provision and query the production table.
+                    </div>
+                  </div>
+                )}
+
+                {showEmployeeForm && employeeTable?.exists && (
+                  <form className="employee-form-panel" onSubmit={handleSaveEmployee}>
+                    <div className="section-heading">Add or update employee in DynamoDB</div>
+                    <div className="form-grid">
+                      <div className="field">
+                        <label htmlFor="emp-id">Employee ID</label>
+                        <input
+                          id="emp-id"
+                          className="input"
+                          type="text"
+                          value={empId}
+                          onChange={(e) => setEmpId(e.target.value)}
+                          placeholder="EMP-2027-001"
+                          required
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="emp-name">Full name</label>
+                        <input
+                          id="emp-name"
+                          className="input"
+                          type="text"
+                          value={empName}
+                          onChange={(e) => setEmpName(e.target.value)}
+                          placeholder="Aarav Sharma"
+                          required
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="emp-email">Email address</label>
+                        <input
+                          id="emp-email"
+                          className="input"
+                          type="email"
+                          value={empEmail}
+                          onChange={(e) => setEmpEmail(e.target.value)}
+                          placeholder="aarav@example.com"
+                          required
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="emp-dept">Department</label>
+                        <input
+                          id="emp-dept"
+                          className="input"
+                          type="text"
+                          value={empDept}
+                          onChange={(e) => setEmpDept(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="emp-designation">Designation</label>
+                        <input
+                          id="emp-designation"
+                          className="input"
+                          type="text"
+                          value={empDesignation}
+                          onChange={(e) => setEmpDesignation(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="emp-type">Employment type</label>
+                        <select
+                          id="emp-type"
+                          className="input"
+                          value={empType}
+                          onChange={(e) => setEmpType(e.target.value as EmployeeRecord['employment_type'])}
+                        >
+                          <option value="Full-Time">Full-Time</option>
+                          <option value="Probation">Probation</option>
+                          <option value="Contract">Contract</option>
+                          <option value="Internship">Internship</option>
+                        </select>
+                      </div>
+                      <div className="field">
+                        <label htmlFor="emp-letter">Latest letter issued</label>
+                        <select
+                          id="emp-letter"
+                          className="input"
+                          value={empLetterType}
+                          onChange={(e) => setEmpLetterType(e.target.value as EmployeeRecord['letter_type'])}
+                        >
+                          <option value="offer_letter">Offer Letter</option>
+                          <option value="appointment_letter">Appointment Letter</option>
+                          <option value="none">Not issued</option>
+                        </select>
+                      </div>
+                      <div className="field">
+                        <label htmlFor="emp-status">Status</label>
+                        <select
+                          id="emp-status"
+                          className="input"
+                          value={empStatus}
+                          onChange={(e) => setEmpStatus(e.target.value as EmployeeRecord['status'])}
+                        >
+                          <option value="ACTIVE">Active</option>
+                          <option value="OFFER_ISSUED">Offer issued</option>
+                          <option value="APPOINTED">Appointed</option>
+                          <option value="INACTIVE">Inactive</option>
+                        </select>
+                      </div>
+                      <div className="field">
+                        <label htmlFor="emp-joining">Joining date</label>
+                        <input
+                          id="emp-joining"
+                          className="input"
+                          type="text"
+                          value={empJoiningDate}
+                          onChange={(e) => setEmpJoiningDate(e.target.value)}
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="emp-ctc">Compensation (CTC)</label>
+                        <input
+                          id="emp-ctc"
+                          className="input"
+                          type="text"
+                          value={empCompensation}
+                          onChange={(e) => setEmpCompensation(e.target.value)}
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="emp-loc">Work location</label>
+                        <input
+                          id="emp-loc"
+                          className="input"
+                          type="text"
+                          value={empLocation}
+                          onChange={(e) => setEmpLocation(e.target.value)}
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="emp-mgr">Reporting manager</label>
+                        <input
+                          id="emp-mgr"
+                          className="input"
+                          type="text"
+                          value={empReportingTo}
+                          onChange={(e) => setEmpReportingTo(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                    <div className="form-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => setShowEmployeeForm(false)}
+                      >
+                        Cancel
+                      </button>
+                      <button type="submit" className="btn btn-primary" disabled={employeeBusy}>
+                        {employeeBusy ? 'Saving...' : 'Save employee to DynamoDB'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                <div className="toolbar-row">
+                  <div className="toolbar-search">
+                    <input
+                      type="search"
+                      className="input"
+                      aria-label="Search employees"
+                      placeholder="Filter by ID, name, email, department, or designation..."
+                      value={employeeSearch}
+                      onChange={(e) => setEmployeeSearch(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          void loadEmployees(employeeSearch);
+                        }
+                      }}
+                    />
+                  </div>
+                  {campaigns.length > 0 && employeeTable?.configured && (
+                    <div className="action-group">
+                      <select
+                        aria-label="Select letter batch to sync"
+                        className="input"
+                        style={{ width: 'auto', minWidth: '220px' }}
+                        value={syncCampaignId || campaigns[0]?.id || ''}
+                        onChange={(e) => setSyncCampaignId(e.target.value)}
+                      >
+                        {campaigns.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({c.total_recipients})
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={employeeBusy}
+                        onClick={() => void handleSyncCampaignToDynamo(syncCampaignId || campaigns[0]?.id || '')}
+                      >
+                        <DatabaseIcon size={16} />
+                        <span>Import batch to DynamoDB</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {employeesLoading ? (
+                  <div className="batch-loading-card" role="status" aria-live="polite">
+                    <span className="spinner-lg" aria-hidden="true" />
+                    <span className="body-5">Loading employee records from DynamoDB...</span>
+                  </div>
+                ) : employees.length === 0 ? (
+                  <div className="empty-state">
+                    <h3 className="heading-6 empty-state-title">
+                      {employeeTable?.exists ? 'No employee records yet' : 'Production Employee table not provisioned'}
+                    </h3>
+                    <p className="body-6 empty-state-desc">
+                      {employeeTable?.exists
+                        ? 'Add an employee manually or import an Offer / Appointment Letter batch into DynamoDB.'
+                        : 'Configure AWS credentials and click Provision production table to create the DynamoDB Employees table.'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Employee ID</th>
+                          <th>Name</th>
+                          <th>Email</th>
+                          <th>Department</th>
+                          <th>Designation</th>
+                          <th>Letter</th>
+                          <th>Status</th>
+                          <th>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {employees.map((emp) => (
+                          <tr key={emp.employee_id}>
+                            <td>
+                              <code>{emp.employee_id}</code>
+                            </td>
+                            <td className="body-4">{emp.name}</td>
+                            <td className="body-6">{emp.email}</td>
+                            <td className="body-6">{emp.department}</td>
+                            <td className="body-6">{emp.designation}</td>
+                            <td>
+                              <span className="badge badge-info">{formatLetterType(emp.letter_type)}</span>
+                            </td>
+                            <td>
+                              <span className={statusBadgeClass(emp.status)}>{emp.status}</span>
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="btn btn-danger btn-sm"
+                                disabled={employeeBusy}
+                                onClick={() => void handleDeleteEmployee(emp.employee_id, emp.name)}
+                              >
+                                <TrashIcon size={14} />
+                                <span>Remove</span>
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
             </>
           ) : (
             <section className="card">

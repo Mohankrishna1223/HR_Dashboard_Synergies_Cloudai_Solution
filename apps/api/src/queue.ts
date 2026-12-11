@@ -6,7 +6,12 @@ import {
   updateCampaignFields,
   updateRecipientFields,
 } from './db.js';
-import { buildOfferSubject, renderOfferEmailHtml, resolveBannerUrl } from './template.js';
+import {
+  buildOfferSubject,
+  detectCampaignLetterType,
+  renderOfferEmailHtml,
+  resolveBannerUrl,
+} from './template.js';
 import { sendSingleOfferEmail, ZohoAmbiguousError, ZohoRateLimitError } from './zoho.js';
 
 export interface SendNextResult {
@@ -51,7 +56,8 @@ export async function sendNextCampaignRecipient(campaignId: string): Promise<Sen
     return { status: 'COMPLETED', processed: false, remaining: 0 };
   }
 
-  const subject = buildOfferSubject(campaign.project);
+  const letterType = detectCampaignLetterType(campaign.email_template_html, campaign.offer_template_html);
+  const subject = buildOfferSubject(campaign.project, letterType, campaign.position);
   const bannerUrl = await resolveBannerUrl(campaign.banner_storage_path, campaign.banner_url);
   const htmlContent = renderOfferEmailHtml({
     candidateName: recipient.name,
@@ -67,6 +73,7 @@ export async function sendNextCampaignRecipient(campaignId: string): Promise<Sen
     logoUrl: campaign.logo_url,
     bannerUrl,
     emailTemplateHtml: campaign.email_template_html,
+    letterType,
   });
 
   let recipientStatus = recipient.status;
