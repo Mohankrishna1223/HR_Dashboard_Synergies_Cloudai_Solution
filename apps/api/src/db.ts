@@ -361,6 +361,106 @@ export async function listCampaignsWithCounts(): Promise<
     .all();
 }
 
+type LetterCampaign = Pick<CampaignRow, 'id' | 'name' | 'created_at' | 'email_template_html' | 'offer_template_html'>;
+type LetterRecipient = Pick<RecipientRow, 'id' | 'employee_id' | 'campaign_id' | 'status' | 'zoho_message_id'>;
+
+export async function listEmployeeLetterHistory(employeeIds: string[]): Promise<{
+  campaigns: LetterCampaign[];
+  recipients: LetterRecipient[];
+}> {
+  const campaigns: LetterCampaign[] = [];
+  const recipients: LetterRecipient[] = [];
+  if (employeeIds.length === 0) return { campaigns, recipients };
+  const batchSize = 50;
+
+  if (isSupabaseConfigured()) {
+    const sb = getSupabase();
+    for (let offset = 0; offset < employeeIds.length; offset += batchSize) {
+      const ids = employeeIds.slice(offset, offset + batchSize);
+      let cursor = '';
+      while (true) {
+        const { data, error } = await sb.from('campaign_recipients')
+          .select('id,employee_id,campaign_id,status,zoho_message_id')
+          .in('employee_id', ids)
+          .or('status.eq.ACCEPTED_BY_ZOHO,zoho_message_id.not.is.null,attempt_count.gt.1')
+          .gt('id', cursor).order('id').limit(200);
+        if (error) throw new Error(`Supabase employee letter history failed: ${error.message}`);
+        if (!data.length) break;
+        recipients.push(...data);
+        cursor = data[data.length - 1].id;
+      }
+    }
+
+    const confirmed = new Set(recipients.filter((row) => row.status === 'ACCEPTED_BY_ZOHO' || row.zoho_message_id).map(({ id }) => id));
+    const reconciledCampaignIds = [...new Set(recipients.filter(({ id }) => !confirmed.has(id)).map(({ campaign_id }) => campaign_id))];
+    for (let offset = 0; offset < reconciledCampaignIds.length; offset += batchSize) {
+      let cursor = 0;
+      while (true) {
+        const { data, error } = await sb.from('audit_logs')
+          .select('id,details_json')
+          .eq('action', 'AMBIGUOUS_RECIPIENT_RECONCILED')
+          .in('campaign_id', reconciledCampaignIds.slice(offset, offset + batchSize))
+          .gt('id', cursor).order('id').limit(200);
+        if (error) throw new Error(`Supabase letter reconciliation history failed: ${error.message}`);
+        if (!data.length) break;
+        for (const { details_json } of data) {
+          try {
+            const details = JSON.parse(details_json);
+            if (details?.resolution === 'ACCEPTED_BY_ZOHO' && typeof details.recipientId === 'string') {
+              confirmed.add(details.recipientId);
+            }
+          } catch (err) {
+            if (!(err instanceof SyntaxError)) throw err;
+            // An older or malformed audit payload cannot confirm a dispatch.
+          }
+        }
+        cursor = data[data.length - 1].id;
+      }
+    }
+
+    const issued = recipients.filter(({ id }) => confirmed.has(id));
+    const campaignIds = [...new Set(issued.map(({ campaign_id }) => campaign_id))];
+    for (let offset = 0; offset < campaignIds.length; offset += batchSize) {
+      const { data, error } = await sb.from('campaigns')
+        .select('id,name,created_at,email_template_html,offer_template_html')
+        .in('id', campaignIds.slice(offset, offset + batchSize));
+      if (error) throw new Error(`Supabase issued letter batches failed: ${error.message}`);
+      campaigns.push(...data);
+    }
+    return { campaigns, recipients: issued };
+  }
+
+  const db = getSqlite();
+  for (let offset = 0; offset < employeeIds.length; offset += batchSize) {
+    const ids = employeeIds.slice(offset, offset + batchSize);
+    const issued = db.prepare(
+      `SELECT r.id, r.employee_id, r.campaign_id, r.status, r.zoho_message_id
+       FROM campaign_recipients r
+       WHERE r.employee_id IN (${ids.map(() => '?').join(', ')})
+         AND (r.status = 'ACCEPTED_BY_ZOHO' OR NULLIF(r.zoho_message_id, '') IS NOT NULL OR (
+           r.attempt_count > 1 AND EXISTS (
+             SELECT 1 FROM audit_logs a
+             WHERE a.campaign_id = r.campaign_id AND a.action = 'AMBIGUOUS_RECIPIENT_RECONCILED'
+               AND CASE WHEN json_valid(a.details_json) THEN
+                 json_extract(a.details_json, '$.recipientId') = r.id
+                 AND json_extract(a.details_json, '$.resolution') = 'ACCEPTED_BY_ZOHO'
+               ELSE 0 END
+           )
+         ))`
+    ).all(...ids) as LetterRecipient[];
+    recipients.push(...issued);
+  }
+  const campaignIds = [...new Set(recipients.map(({ campaign_id }) => campaign_id))];
+  for (let offset = 0; offset < campaignIds.length; offset += batchSize) {
+    const ids = campaignIds.slice(offset, offset + batchSize);
+    campaigns.push(...db.prepare(
+      `SELECT id, name, created_at, email_template_html, offer_template_html
+       FROM campaigns WHERE id IN (${ids.map(() => '?').join(', ')})`
+    ).all(...ids) as LetterCampaign[]);
+  }
+  return { campaigns, recipients };
+}
+
 export async function createCampaignWithRecipients(
   campaign: Omit<CampaignRow, 'approved_by' | 'approved_at' | 'updated_at'>,
   recipients: Array<Omit<RecipientRow, 'zoho_message_id' | 'error_reason' | 'attempt_count'>>

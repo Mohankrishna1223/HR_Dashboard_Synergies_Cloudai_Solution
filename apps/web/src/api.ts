@@ -12,7 +12,7 @@ export function setAuthToken(token: string | null): void {
   }
 }
 
-export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function apiRequest(path: string, options: RequestInit = {}): Promise<Response> {
   const token = getAuthToken();
   const headers = new Headers(options.headers || {});
   if (token) {
@@ -23,9 +23,8 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   }
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
-  const data = await res.json().catch(() => ({}));
-
   if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
     const err = new Error((data as { error?: string }).error || `Request failed (${res.status})`) as Error & {
       status?: number;
       validation?: { errors: string[]; warnings: string[] };
@@ -37,7 +36,17 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     throw err;
   }
 
-  return data as T;
+  return res;
+}
+
+export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await apiRequest(path, options);
+  return response.json().catch(() => ({})) as Promise<T>;
+}
+
+export async function fetchPrivatePdf(campaignId: string, recipientId: string): Promise<Blob> {
+  const response = await apiRequest(`/campaigns/${encodeURIComponent(campaignId)}/recipients/${encodeURIComponent(recipientId)}/pdf`);
+  return response.blob();
 }
 
 export function getPrivatePdfUrl(campaignId: string, recipientId: string): string {

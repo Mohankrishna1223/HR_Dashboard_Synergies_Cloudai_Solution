@@ -18,6 +18,7 @@ import {
   getRecipientById,
   isSupabaseConfigured,
   listCampaignsWithCounts,
+  listEmployeeLetterHistory,
   logAudit,
   readStoredFile,
   reconcileAmbiguousRecipient,
@@ -642,6 +643,7 @@ app.get('/api/campaigns/:id/recipients/:recipientId/pdf', requireAdminAuth, asyn
   }
 
   res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Content-Disposition', `inline; filename="${recipient.pdf_filename}"`);
   res.send(pdfBuffer);
 });
@@ -945,6 +947,7 @@ app.post('/api/employees/table/provision', requireAdminAuth, async (_req, res) =
 
 app.get('/api/employees', requireAdminAuth, async (req, res) => {
   const search = typeof req.query.search === 'string' ? req.query.search : '';
+  res.set('Cache-Control', 'private, no-store');
   try {
     const table = await describeEmployeeTable();
     if (!table.configured || !table.exists) {
@@ -952,9 +955,31 @@ app.get('/api/employees', requireAdminAuth, async (req, res) => {
       return;
     }
     const employees = await listEmployeesFromDynamo(search);
-    res.json({ employees, table });
+    const { recipients, campaigns } = await listEmployeeLetterHistory(employees.map((employee) => employee.employee_id));
+    const letterBatches = new Map(campaigns.map((campaign) => [campaign.id, {
+      campaignId: campaign.id,
+      batchName: campaign.name,
+      createdAt: campaign.created_at,
+      letterType: detectCampaignLetterType(campaign.email_template_html, campaign.offer_template_html),
+    }]));
+    type IssuedLetter = NonNullable<ReturnType<typeof letterBatches.get>> & { recipientId: string };
+    const history = new Map<string, IssuedLetter[]>();
+    for (const recipient of recipients) {
+      const batch = letterBatches.get(recipient.campaign_id);
+      if (!batch) continue;
+      const letters = history.get(recipient.employee_id) ?? [];
+      letters.push({ ...batch, recipientId: recipient.id });
+      history.set(recipient.employee_id, letters);
+    }
+    res.json({
+      employees: employees.map((employee) => ({
+        ...employee,
+        issued_letters: (history.get(employee.employee_id) ?? []).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      })),
+      table,
+    });
   } catch (err) {
-    res.status(502).json({ error: `Failed to load employees from DynamoDB: ${(err as Error).message}` });
+    res.status(502).json({ error: `Failed to load employee records: ${(err as Error).message}` });
   }
 });
 
@@ -977,6 +1002,10 @@ app.post('/api/employees', requireAdminAuth, async (req, res) => {
     res.status(400).json({
       error: 'Employee ID, full name, valid email address, and designation are required.',
     });
+    return;
+  }
+  if (body.monthly_salary != null && typeof body.monthly_salary !== 'string') {
+    res.status(400).json({ error: 'Enter monthly salary as an amount, including the currency.' });
     return;
   }
 
@@ -1014,10 +1043,11 @@ app.post('/api/employees', requireAdminAuth, async (req, res) => {
       letter_type: letterType,
       joining_date: (body.joining_date || '').trim(),
       compensation: (body.compensation || '').trim(),
+      monthly_salary: body.monthly_salary === undefined ? undefined : body.monthly_salary?.trim() || null,
       work_location: (body.work_location || 'Hyderabad (Hybrid)').trim(),
       reporting_to: (body.reporting_to || 'HR & Engineering').trim(),
       status,
-      source_campaign_id: body.source_campaign_id || null,
+      source_campaign_id: body.source_campaign_id,
     });
 
     await logAudit(null, 'EMPLOYEE_UPSERTED', 'hr-admin', {

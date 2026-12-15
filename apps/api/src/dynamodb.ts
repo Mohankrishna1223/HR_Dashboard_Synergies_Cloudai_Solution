@@ -8,9 +8,8 @@ import {
 import {
   DeleteCommand,
   DynamoDBDocumentClient,
-  GetCommand,
-  PutCommand,
   ScanCommand,
+  UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
 import dotenv from 'dotenv';
 import fs from 'fs';
@@ -40,6 +39,7 @@ export interface EmployeeRecord {
   letter_type: 'offer_letter' | 'appointment_letter' | 'none';
   joining_date: string;
   compensation: string;
+  monthly_salary?: string | null;
   work_location: string;
   reporting_to: string;
   status: 'ACTIVE' | 'OFFER_ISSUED' | 'APPOINTED' | 'INACTIVE';
@@ -249,36 +249,38 @@ export async function listEmployeesFromDynamo(searchQuery = ''): Promise<Employe
  * Inserts or updates an employee record in the production DynamoDB Employee table.
  */
 export async function upsertEmployeeInDynamo(
-  input: Omit<EmployeeRecord, 'created_at' | 'updated_at'>
+  input: Omit<EmployeeRecord, 'created_at' | 'updated_at' | 'source_campaign_id'> &
+    Pick<Partial<EmployeeRecord>, 'source_campaign_id'>
 ): Promise<EmployeeRecord> {
   const { doc, tableName } = getDynamoClients();
   const now = new Date().toISOString();
-  const normalizedId = input.employee_id.trim();
-
-  const existing = await doc.send(
-    new GetCommand({
-      TableName: tableName,
-      Key: { employee_id: normalizedId },
-    })
-  );
-
-  const existingItem = existing.Item as EmployeeRecord | undefined;
-  const record: EmployeeRecord = {
-    ...input,
-    employee_id: normalizedId,
+  const { employee_id, ...fields } = input;
+  const names: Record<string, string> = { '#created': 'created_at' };
+  const values: Record<string, string | null> = { ':now': now };
+  const updates = ['#created = if_not_exists(#created, :now)'];
+  for (const [field, value] of Object.entries({
+    ...fields,
     email: input.email.trim().toLowerCase(),
-    created_at: existingItem?.created_at || now,
     updated_at: now,
-  };
+  })) {
+    if (value === undefined) continue;
+    names[`#${field}`] = field;
+    values[`:${field}`] = value;
+    updates.push(`#${field} = :${field}`);
+  }
 
-  await doc.send(
-    new PutCommand({
+  const result = await doc.send(
+    new UpdateCommand({
       TableName: tableName,
-      Item: record,
+      Key: { employee_id: employee_id.trim() },
+      UpdateExpression: `SET ${updates.join(', ')}`,
+      ExpressionAttributeNames: names,
+      ExpressionAttributeValues: values,
+      ReturnValues: 'ALL_NEW',
     })
   );
 
-  return record;
+  return { source_campaign_id: null, ...result.Attributes } as EmployeeRecord;
 }
 
 /**
